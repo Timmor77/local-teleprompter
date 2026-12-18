@@ -58,6 +58,7 @@ uv run ruff check . && uv run ruff format --check . && uv run mypy && npx eslint
 - `tests/test_tools.py`: `make_rhythm.py`, `make_demo_audio.py`, and consistency checks (sample script, versions).
 - `tests/test_page.py`: the page in headless Chromium (Playwright; falls back to installed Google Chrome) against the live server, with a fake microphone (`--use-file-for-fake-audio-capture`).
 - `tests/test_repo.py`: launcher, README shortcuts, no private data or large files tracked.
+- `tests/test_field.py` (with `tests/field.py`, `tests/data/field_talk.txt`): the whole chain measured with the real Whisper, Apple Silicon only, about 75 min (`TELEPROMPTER_FIELD_TESTS=1 uv run pytest -m field -s`). Recordings are built line by line with `say`; word times come from Whisper word timestamps on each clean line; a beep at 1 s syncs the page's wall clock with the file. Results go to `field-results/` (ignored by git); `docs/TESTING.md` publishes them. After changing the voice alignment, run at least the accent cases and the false-start case.
 - To make synthetic speech: `uv run python tools/make_demo_audio.py --out x.wav` (macOS `say`; `--skip n` drops a sentence). Recordings made with macOS voices are not committed.
 
 ## Known limits

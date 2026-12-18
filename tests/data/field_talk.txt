@@ -1,0 +1,49 @@
+# A realistic three-minute talk, for the field tests (tests/test_field.py).
+# Original text written for this project. It mixes what makes speech recognition hard:
+# numbers, contractions, proper names, short and long sentences, slide changes, a video and pauses.
+
+Good evening, everyone. Thank you for coming out on a rainy Tuesday.
+I'd like to start with a question. When was the last time you changed your mind about something important?
+
+>>> CLICK 2 · The lighthouse
+
+My grandmother kept a lighthouse on the north coast of Scotland for thirty-one years.
+Every night she climbed one hundred and fifteen steps, wound the clockwork, and cleaned the glass.
+She told me the light was never the hard part. The hard part was staying awake when nothing happened.
+
+>>> CLICK 3 · Waiting
+
+Most of our lives look like her nights. We wait, we watch, and we hope we notice the one moment that matters.
+We don't usually miss it because we're lazy. We miss it because we're tired, or distracted, or sure we already know the answer.
+
+[VIDEO — a ship passing the lighthouse at dawn]
+[PAUSE 2 s]
+
+>>> CLICK 4 · The numbers
+
+Here's a number that surprised me. In 2019, researchers followed 1,200 volunteers for a full year.
+Those who wrote down one thing they had noticed every evening reported feeling forty percent less rushed.
+Forty percent. Not from working less, and not from sleeping more. Just from paying attention.
+
+>>> CLICK 5 · What I tried
+
+So I tried it myself. Every night for six months, I wrote a single sentence in a notebook.
+Some nights it was beautiful. A fox crossing the car park. My daughter laughing at her own joke.
+Other nights it was nothing at all, and I wrote that down too.
+
+[PAUSE]
+
+>>> CLICK 6 · What changed
+
+Something changed around the third month. I started noticing things before I wrote them.
+I'd hear the kettle and think, that's it, that's tonight's sentence.
+It turns out that attention isn't a gift you're born with. It's a habit, like climbing stairs in the dark.
+
+>>> CLICK 7 · Closing
+
+So here's my invitation. Tonight, before you sleep, write one sentence about one thing you noticed.
+It doesn't have to be wise. It only has to be true.
+My grandmother never saw a shipwreck in thirty-one years. She liked to say that was the whole point.
+Thank you.
+
+>>> CLICK 8 · Black

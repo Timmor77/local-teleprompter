@@ -68,7 +68,7 @@ ignore = [
 "tests/**" = ["S"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["server", "make_rhythm", "make_demo_audio", "conftest", "fakes", "test_page"]
+known-first-party = ["server", "make_rhythm", "make_demo_audio", "conftest", "fakes", "test_page", "field"]
 
 [tool.ruff.format]
 quote-style = "double"
@@ -90,5 +90,6 @@ addopts = "-ra"
 markers = [
     "browser: runs the page in headless Chromium (Playwright)",
     "whisper: uses the real Whisper model (Apple Silicon, model downloaded); set TELEPROMPTER_WHISPER_TESTS=1",
+    "field: the whole chain under realistic conditions, measured (about 75 minutes); set TELEPROMPTER_FIELD_TESTS=1",
 ]
 filterwarnings = ["error::pytest.PytestUnraisableExceptionWarning"]

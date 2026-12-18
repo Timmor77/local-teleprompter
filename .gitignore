@@ -19,6 +19,7 @@ node_modules/
 # Test artefacts
 test-results/
 playwright-report/
+field-results/
 
 # macOS
 .DS_Store
