@@ -176,3 +176,15 @@ async def test_close_while_loading_leaves_no_process():
 @pytest.mark.skipif(not server.whisper_available(), reason="needs mlx-whisper (Apple Silicon)")
 def test_whisper_available():
     assert server.whisper_available()
+
+
+async def test_close_is_quick_even_if_the_pipe_stays_open():
+    """Regression: a long wait on the pipe in a thread held up the server's exit on macOS CI."""
+    loop = asyncio.get_running_loop()
+    dec = server.Decoder(fakes.loads_forever_and_forks)
+    dec.launch()
+    await asyncio.sleep(1.5)  # the worker is "loading", and its child holds the pipe
+    t0 = time.monotonic()
+    await dec.close()
+    await asyncio.wait_for(loop.shutdown_default_executor(), 2)  # what Python waits for at exit
+    assert time.monotonic() - t0 < 2

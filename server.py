@@ -40,6 +40,7 @@ DEFAULT_PORT = 8766
 SR = 16000
 DECODE_TIMEOUT = 4.0  # no answer after this: Whisper is considered stuck and restarted
 START_TIMEOUT = 180.0  # loading the model (not the first download, which happens before)
+POLL_SLICE = 0.25  # longest uninterruptible wait on the Whisper pipe (see Decoder._poll)
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
 
 Transcriber = Callable[[np.ndarray, str], str]
@@ -177,7 +178,6 @@ class Decoder:
         return self.starting
 
     async def start(self) -> None:
-        loop = asyncio.get_running_loop()
         delay = 2.0
         try:
             while not self.closed:
@@ -193,7 +193,7 @@ class Decoder:
                 child.close()  # the worker holds the only other end: if it dies, poll() returns
                 adopted = False
                 try:
-                    ok = await loop.run_in_executor(None, parent.poll, self.start_timeout)
+                    ok = await self._poll(parent, self.start_timeout)
                     if ok:
                         try:
                             parent.recv()
@@ -214,6 +214,24 @@ class Decoder:
                 delay = min(delay * 2, 30)
         finally:
             self.starting = None
+
+    async def _poll(self, conn: Any, timeout: float) -> bool:
+        """conn.poll(timeout) without blocking the event loop, in short slices: a thread that waits
+        on a pipe cannot be interrupted, and Python waits for it before exiting. Another process
+        (such as multiprocessing's resource tracker) may keep the pipe open after the worker is
+        killed, so a long poll could hold up the server's exit for the whole timeout."""
+        loop = asyncio.get_running_loop()
+        deadline = time.monotonic() + timeout
+        while not self.closed:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                return False
+            try:
+                if await loop.run_in_executor(None, conn.poll, min(POLL_SLICE, left)):
+                    return True
+            except (EOFError, OSError):
+                return True  # the other end is gone: recv() will say so
+        return False
 
     def restart(self, why: str) -> None:
         if self.closed or (not self.ready and self.starting):
@@ -247,7 +265,7 @@ class Decoder:
                 await asyncio.wait_for(loop.run_in_executor(None, conn.send, payload), self.decode_timeout)
                 while True:
                     left = deadline - time.monotonic()
-                    if left <= 0 or not await loop.run_in_executor(None, conn.poll, left):
+                    if left <= 0 or not await self._poll(conn, left):
                         self.restart(f"has not answered for {self.decode_timeout:.0f} s")
                         return None
                     rseq, kind, val = conn.recv()
@@ -277,7 +295,11 @@ def _kill(proc) -> None:
         return
     try:
         proc.kill()
-        proc.join(timeout=2)
+        # not proc.join(): it waits on a pipe that a child of the worker may still hold open.
+        # is_alive() asks the system (waitpid) whether the process has ended.
+        deadline = time.monotonic() + 2
+        while proc.is_alive() and time.monotonic() < deadline:
+            time.sleep(0.01)
     except (OSError, ValueError, AttributeError):
         pass
 

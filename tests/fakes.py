@@ -74,3 +74,15 @@ class FakeDecoder:
 
     async def close(self) -> None:
         self.ready = False
+
+
+def loads_forever_and_forks(audio: np.ndarray, prompt: str) -> str:
+    """Never finishes loading, and leaves a child process that keeps the pipe to the server open
+    after the worker is killed (as multiprocessing's resource tracker did on CI)."""
+    import os
+
+    if os.fork() == 0:
+        time.sleep(8)
+        os._exit(0)
+    time.sleep(3600)
+    return ""

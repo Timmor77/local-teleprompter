@@ -708,7 +708,7 @@ def run_server_cli(tmp_path):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
-    env = {"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "HF_HUB_OFFLINE": "1"}
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "HF_HUB_OFFLINE": "1", "PYTHONFAULTHANDLER": "1"}
     env["TELEPROMPTER_MODEL"] = "nobody/no-model"  # fails to load at once: the page must work anyway
     proc = subprocess.Popen(
         [sys.executable, str(REPO / "server.py"), "--port", str(port), "--data-dir", str(tmp_path / "d")],
@@ -718,8 +718,14 @@ def run_server_cli(tmp_path):
         text=True,
     )
     yield port, proc
-    proc.terminate()
-    proc.wait(10)
+    proc.terminate()  # what closing the Terminal window does
+    try:
+        proc.wait(10)
+    except subprocess.TimeoutExpired:
+        import signal
+
+        proc.send_signal(signal.SIGABRT)  # faulthandler prints where every thread is stuck
+        pytest.fail("the server did not stop within 10 s:\n" + proc.communicate(timeout=10)[0])
 
 
 def test_server_starts_from_the_command_line(pages, run_server_cli):
