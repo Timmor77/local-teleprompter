@@ -1,6 +1,6 @@
 [project]
 name = "local-teleprompter"
-version = "1.0.0"
+version = "1.0.1"
 description = "A teleprompter that follows your voice, running entirely on your Mac (Whisper via MLX, Apple Silicon)."
 readme = "README.md"
 license = "MIT"

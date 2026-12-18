@@ -31,7 +31,7 @@ from aiohttp import WSCloseCode, WSMsgType, web
 # mlx_whisper is only imported inside the Whisper process (see transcribe):
 # the server process itself never touches the GPU.
 
-__version__ = "1.0.0"
+__version__ = "1.0.1"
 
 ROOT = pathlib.Path(__file__).resolve().parent
 PAGE = ROOT / "teleprompter.html"

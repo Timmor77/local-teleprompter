@@ -2,6 +2,17 @@
 
 All notable changes to this project are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.0.1] - 2026-12-19
+
+### Fixed
+- Voice mode: on noise (a cough, applause, a beep), Whisper sometimes "hears" *Thank you.* or caption credits. At the start of a talk this could make the text jump a few words ahead. Credits are now ignored, and a lone *Thank you* only counts as the very next words of the script (the end of a talk).
+- Voice mode: when a phrase appears twice in a row ("the hard part. The hard part…"), the text could move to the second one up to half a second before it was said. It now waits for the word that tells them apart.
+- The server could take over 10 s to stop on some Macs (seen on macOS CI): a thread kept waiting on the Whisper process's pipe. It now stops in a fraction of a second.
+
+### Added
+- Field tests (`tests/test_field.py`): the whole chain under realistic conditions, measured word by word: six English accents, slow and fast speech, background chatter down to 5 dB SNR, a reverberant hall, a far microphone, skipped and improvised sentences, false starts, long silences, Whisper crashing or hanging, and a 20-minute endurance run. Results in [docs/TESTING.md](docs/TESTING.md). Both voice-mode fixes above were found this way.
+- Robustness tests: hundreds of hostile settings files, thousands of random transcripts, malformed audio frames and control messages, random URLs and request bodies, and a 45-minute script.
+
 ## [1.0.0] - 2026-12-18
 
 First public release. The teleprompter was used on stage for a TED-style talk; this release prepares it for everyone.
@@ -26,4 +37,5 @@ First public release. The teleprompter was used on stage for a TED-style talk; t
 - Settings read from `settings.json`, the browser or an imported file are type-checked before use, so a bad file cannot inject HTML into the settings panel.
 - Malformed audio frames and control messages are ignored instead of closing the connection.
 
+[1.0.1]: https://github.com/Timmor77/local-teleprompter/releases/tag/v1.0.1
 [1.0.0]: https://github.com/Timmor77/local-teleprompter/releases/tag/v1.0.0

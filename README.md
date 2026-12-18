@@ -9,7 +9,7 @@
 
 ![The teleprompter during a talk: words already said are dimmed, an orange marker says when to change slides](docs/main.png)
 
-It was built for a real TED-style talk (4 minutes, with slides, videos and a live demo) and used on stage.
+It was built for a real TED-style talk (4 minutes, with slides, videos and a live demo) and used on stage. Since then it has been [tested end to end with the real Whisper model](docs/TESTING.md): 19 realistic talks (six accents, background chatter, a reverberant hall, skipped and improvised sentences, Whisper crashing mid-talk) were all followed to the last word. The text reached words a median 0.4–0.6 s after they were said, and ran ahead of the speaker on 1 word out of 5,952.
 
 ## Why this one
 
@@ -131,7 +131,7 @@ Everything is under Settings → Voice.
 
 The **Browser** engine uses Chrome's own speech recognition, which sends audio to Google. Keep it as a fallback only.
 
-**How well it works.** On a real 4-minute talk with the built-in microphone, Whisper recognised 94% of the words exactly. The text reached each word 0.3–0.4 s after it was spoken (median), and within 0.8 s for 9 words out of 10.
+**How well it works.** On a real 4-minute talk with the built-in microphone, Whisper recognised 94% of the words exactly. The text reached each word 0.3–0.4 s after it was spoken (median), and within 0.8 s for 9 words out of 10. Measurements under harder conditions (accents, noise, echo, a far microphone, a speaker who skips, improvises or restarts sentences) are in [docs/TESTING.md](docs/TESTING.md).
 
 ## Rehearsals: teach it your pace
 
@@ -166,6 +166,8 @@ See [SECURITY.md](SECURITY.md) to report a vulnerability.
 - In voice mode, the text moves only when several words match. A jump forward needs more evidence than simply continuing, and the text never moves backwards on its own. If the voice is lost for more than 4 s, it searches further ahead with stricter matching.
 - The display keeps scrolling when the control window is hidden, and the screen does not go to sleep.
 - Only one control window is in charge at a time: if you open another, the old one goes idle.
+- Tested for 20 minutes non-stop: no restart, no memory growth, no slowdown ([details](docs/TESTING.md#2-endurance)).
+- **On the day, close heavy applications.** Whisper needs about 1.8 GB of memory. When a Mac runs short of memory, Whisper can stall for a few seconds. It is then restarted automatically, but the text lags behind meanwhile.
 
 ## More ways to run it
 
@@ -192,7 +194,8 @@ See [SECURITY.md](SECURITY.md) to report a vulnerability.
 | `script.txt` | Your talk (a sample to start with). |
 | `tools/make_rhythm.py` | Builds `rhythm.json` from a rehearsal recording. |
 | `tools/make_demo_audio.py` | Makes a test recording of your script with a synthetic voice (macOS). |
-| `tests/` | The test suite. |
+| `tests/` | The test suite; `tests/test_field.py` and `tests/field.py` are the field tests. |
+| `docs/TESTING.md` | How it is tested, with the measured results. |
 | `CLAUDE.md` | Architecture notes, written for AI coding assistants and readable by humans. |
 
 ## Development
@@ -205,7 +208,7 @@ uv run ruff check . && uv run ruff format --check . && uv run mypy
 npm ci && npx eslint .                   # lints the JavaScript inside teleprompter.html
 ```
 
-The tests cover the server (HTTP, WebSockets, recordings, the local-only guard), the Whisper supervisor (real subprocesses that hang and crash on purpose), the rhythm tool, and the page itself in headless Chromium with a fake microphone: script parsing (checked word for word against the Python port on hundreds of random scripts), voice alignment (skipped sentences, repeats, improvisation, recovery), auto-mode timing, every keyboard shortcut, settings, the display window, and voice mode end to end. A fake recognizer stands in for Whisper, so they run on any machine. On an Apple Silicon Mac with the model downloaded, `TELEPROMPTER_WHISPER_TESTS=1 uv run pytest -m whisper` also runs the real Whisper.
+The tests cover the server (HTTP, WebSockets, recordings, the local-only guard), the Whisper supervisor (real subprocesses that hang and crash on purpose), the rhythm tool, and the page itself in headless Chromium with a fake microphone: script parsing (checked word for word against the Python port on hundreds of random scripts), voice alignment (skipped sentences, repeats, improvisation, recovery), auto-mode timing, every keyboard shortcut, settings, the display window, and voice mode end to end. A fake recognizer stands in for Whisper, so they run on any machine. On an Apple Silicon Mac with the model downloaded, `TELEPROMPTER_WHISPER_TESTS=1 uv run pytest -m whisper` also runs the real Whisper. `TELEPROMPTER_FIELD_TESTS=1 uv run pytest -m field -s` runs the field tests and the endurance run (about 75 minutes): see [docs/TESTING.md](docs/TESTING.md).
 
 Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
 
