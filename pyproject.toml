@@ -1,0 +1,94 @@
+[project]
+name = "local-teleprompter"
+version = "1.0.0"
+description = "A teleprompter that follows your voice, running entirely on your Mac (Whisper via MLX, Apple Silicon)."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12,<3.13"
+keywords = ["teleprompter", "whisper", "speech-recognition", "mlx", "presentation", "public-speaking"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Environment :: Web Environment",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: MacOS",
+    "Programming Language :: JavaScript",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Multimedia :: Sound/Audio :: Speech",
+]
+dependencies = [
+    "aiohttp>=3.9",
+    "numpy>=2.0",
+    # Local Whisper runs on Apple Silicon only. Elsewhere the server still runs:
+    # auto and manual modes work, and voice mode can use the browser's engine.
+    "mlx-whisper>=0.4.2; sys_platform == 'darwin' and platform_machine == 'arm64'",
+]
+
+[project.urls]
+Homepage = "https://github.com/Timmor77/local-teleprompter"
+Issues = "https://github.com/Timmor77/local-teleprompter/issues"
+
+[dependency-groups]
+dev = [
+    "mypy>=1.13",
+    "playwright>=1.49",
+    "pytest>=8.3",
+    "pytest-aiohttp>=1.0.5",
+    "pytest-timeout>=2.3",
+    "ruff>=0.8",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "S", "PT", "PL"]
+ignore = [
+    "PLR0912", # too many branches: the handlers read better as one block
+    "PLR0913", # too many arguments
+    "PLR0915", # too many statements
+    "PLR2004", # magic values: audio constants are clearer inline
+    "PLW0603", # global statement
+    "RUF001",  # ambiguous unicode in strings: the script format uses →, ·, —
+    "RUF002",
+    "RUF003",
+    "S101",    # assert
+    "S603",    # subprocess with a fixed argument list (afconvert, say, open): fine
+    "S607",
+    "PLC0415", # mlx_whisper is imported lazily on purpose (only in the Whisper process)
+    "PLR0917", # too many positional arguments
+    "PLR0911", # early returns read better than nested ifs
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["server", "make_rhythm", "make_demo_audio", "conftest", "fakes", "test_page"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.mypy]
+python_version = "3.12"
+files = ["server.py", "tools"]
+ignore_missing_imports = true
+check_untyped_defs = true
+warn_unused_ignores = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "tools", "tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+timeout = 180
+addopts = "-ra"
+markers = [
+    "browser: runs the page in headless Chromium (Playwright)",
+    "whisper: uses the real Whisper model (Apple Silicon, model downloaded); set TELEPROMPTER_WHISPER_TESTS=1",
+]
+filterwarnings = ["error::pytest.PytestUnraisableExceptionWarning"]

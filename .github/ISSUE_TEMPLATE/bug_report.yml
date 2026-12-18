@@ -1,0 +1,34 @@
+name: Bug report
+description: Something does not work as described in the README.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Mode
+      options: [Voice (Whisper), Voice (Browser engine), Auto, Manual, Not mode-specific]
+    validations:
+      required: true
+  - type: input
+    id: machine
+    attributes:
+      label: Mac and browser
+      placeholder: "MacBook Air M2, macOS 26.1, Chrome 143"
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Terminal output
+      description: The output of the server window, if it is about voice mode or recordings.
+      render: text
+  - type: markdown
+    attributes:
+      value: Please do not attach rehearsal recordings or your script unless you are happy for them to be public.

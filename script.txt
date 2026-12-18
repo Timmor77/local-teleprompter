@@ -1,0 +1,26 @@
+# Your talk goes here. Replace this whole file with your own text (plain text, UTF-8).
+# Lines starting with # are ignored.
+# ">>> CLICK n · label" marks a slide change: press the clicker here, the deck goes to slide n.
+# Lines in [brackets] are stage directions. They are not spoken. Auto mode waits on [VIDEO …] (7 s),
+# [PAUSE 3 s] or [PAUSE 3–4 s] (the given time), [PAUSE] (1.5 s) and [PERFORM …] (4 s).
+
+Hello everyone, and thank you for being here.
+This is a sample text for the local teleprompter. Replace it with your own talk.
+
+>>> CLICK 2 · First slide
+
+The text follows your voice. When you stop talking, it stops too.
+If you skip a sentence, it catches up as soon as it hears the next one.
+
+>>> CLICK 3 · Video
+
+[VIDEO — the video plays]
+[PAUSE 3 s]
+In auto mode, it scrolls at your own speed, and it waits at every pause.
+
+>>> CLICK 4 · Closing
+
+Press R before a rehearsal, and R again at the end. The teleprompter learns your rhythm, passage by passage.
+Thank you.
+
+>>> CLICK 5 · Black

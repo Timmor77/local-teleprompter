@@ -1,0 +1,24 @@
+# Your own data: recordings, settings and rhythm profiles stay on your machine
+rehearsals/
+settings.json
+rhythm.json
+
+# Python / uv
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Node (dev tooling only: ESLint)
+node_modules/
+
+# Test artefacts
+test-results/
+playwright-report/
+
+# macOS
+.DS_Store

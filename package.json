@@ -1,0 +1,16 @@
+{
+  "name": "local-teleprompter-dev",
+  "private": true,
+  "description": "Development tools only (ESLint for the JavaScript in teleprompter.html). The teleprompter itself has no JavaScript dependencies.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "eslint-plugin-html": "^8.2.1",
+    "globals": "^17.15.0"
+  }
+}

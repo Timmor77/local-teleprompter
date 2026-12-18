@@ -1,0 +1,1446 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Teleprompter</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%23111%27/%3E%3Cpath d=%27M8 11h16M8 16h16M8 21h10%27 stroke=%27%23f3efe6%27 stroke-width=%272.6%27 stroke-linecap=%27round%27/%3E%3Cpath d=%27M3 13l3 3-3 3z%27 fill=%27%23ffb547%27/%3E%3C/svg%3E">
+<meta name="color-scheme" content="dark">
+<style>
+:root{--bg:#000;--fg:#f3efe6;--cue:#6ea6ff;--click:#ffb547;--dim:.3;--font:64px;--lh:1.38;--width:84%;--read:30%;--weight:500;
+  --ui:#151515;--ui2:#222;--uifg:#ddd;--uimut:#8a8a8a;--acc:#ffb547}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);overflow:hidden}
+body{font-family:-apple-system,"SF Pro Display","Helvetica Neue",Arial,sans-serif}
+body.serif #text{font-family:"New York","Iowan Old Style",Georgia,serif}
+#stage{position:fixed;inset:0;overflow:hidden;cursor:default}
+#text{position:absolute;left:0;right:0;top:0;margin:0 auto;width:var(--width);font-size:var(--font);line-height:var(--lh);
+  font-weight:var(--weight);will-change:transform;padding-bottom:100vh}
+body.center #text p{text-align:center}
+#text p{margin:0 0 .6em}
+.w{transition:opacity .3s;cursor:pointer}
+.said{opacity:var(--dim)}
+.cue{font-size:.5em;line-height:1.3;color:var(--cue);font-style:italic;margin:.25em 0 .7em}
+.cue.inl{font-size:.55em;margin:0}
+/* slide change: big, readable from afar (almost the size of the text) */
+.click{font-size:.9em;line-height:1.2;color:var(--click);font-weight:800;margin:.45em 0 .7em;padding:.1em 0 .1em .45em;
+  border-left:.22em solid var(--click);background:linear-gradient(90deg,rgba(255,181,71,.16),rgba(255,181,71,0) 75%)}
+.click .lbl{font-weight:700}
+body.nocues .cue{display:none}
+#readline{position:absolute;left:0;right:0;top:var(--read);height:0;pointer-events:none}
+#readline::before,#readline::after{content:"";position:absolute;top:-14px;border:14px solid transparent}
+#readline::before{left:0;border-left:20px solid var(--acc)}
+#readline::after{right:0;border-right:20px solid var(--acc)}
+body.noread #readline{display:none}
+/* HUD */
+#hud{position:fixed;left:0;right:0;bottom:0;height:40px;display:flex;align-items:center;gap:14px;padding:0 14px;
+  background:rgba(18,18,18,.92);color:var(--uifg);font:13px/1 -apple-system,"Helvetica Neue",sans-serif;z-index:5;border-top:1px solid #2a2a2a}
+#hud .chip{padding:5px 8px;border-radius:5px;background:#2b2b2b;font-weight:700;letter-spacing:.04em}
+#hud .chip.voice{background:#1f3b63;color:#cfe2ff}#hud .chip.auto{background:#4a3410;color:#ffd99a}
+#hud .mut{color:var(--uimut)}#hud .rec{color:#ff5a5a;font-weight:700}
+#hud .grow{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#lvl{width:60px;height:8px;background:#333;border-radius:4px;position:relative;overflow:hidden}
+#lvl i{position:absolute;left:0;top:0;bottom:0;background:#5bd17a;width:0}
+#lvl b{position:absolute;top:0;bottom:0;width:2px;background:#ffb547}
+body.nohud #hud{display:none}
+#prog{position:absolute;left:0;right:0;top:-1px;height:2px;background:transparent}
+#prog i{display:block;height:100%;width:0;background:var(--acc);opacity:.75;transition:width .3s linear}
+#drop{position:fixed;inset:14px;z-index:45;display:none;align-items:center;justify-content:center;border:3px dashed var(--acc);border-radius:18px;
+  background:rgba(0,0,0,.8);color:#eee;font:600 24px/1.5 -apple-system,sans-serif;text-align:center;pointer-events:none}
+#drop.on{display:flex}#drop small{display:block;font-weight:400;font-size:15px;color:#aaa}
+#toast{position:fixed;top:18px;left:50%;transform:translateX(-50%);background:rgba(30,30,30,.95);color:#fff;
+  font:600 16px -apple-system,sans-serif;padding:10px 16px;border-radius:8px;opacity:0;transition:opacity .25s;z-index:20;pointer-events:none}
+#toast.on{opacity:1}
+/* Panel */
+#panel{position:fixed;top:0;right:0;bottom:0;width:min(480px,100vw);background:var(--ui);color:var(--uifg);z-index:10;
+  font:13px/1.45 -apple-system,"Helvetica Neue",sans-serif;overflow:auto;padding:14px 16px 60px;transform:translateX(100%);
+  transition:transform .2s;border-left:1px solid #2c2c2c}
+#panel.on{transform:none}
+#panel h2{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--acc);margin:20px 0 8px}
+#panel h1{font-size:16px;margin:0 0 4px}
+#panel .row{display:flex;align-items:center;gap:8px;margin:6px 0}
+#panel .row>label{flex:0 0 150px;color:#bbb}
+#panel{accent-color:var(--acc);color-scheme:dark}
+#panel input[type=range]{flex:1}
+#panel h2{padding-top:14px;border-top:1px solid #262626}#panel h2:first-of-type{border-top:0;padding-top:0}
+#panel select:focus,#panel input:focus,#panel textarea:focus,#panel button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+#panel .val{width:78px;white-space:nowrap;text-align:right;color:#fff;font-variant-numeric:tabular-nums}
+#panel select,#panel input[type=number],#panel input[type=text],#panel textarea{background:var(--ui2);color:#eee;border:1px solid #3a3a3a;border-radius:5px;padding:4px 6px;font:inherit}
+#panel textarea{width:100%;min-height:80px;font:12px/1.4 Menlo,monospace}
+#panel button{background:#2d2d2d;color:#eee;border:1px solid #444;border-radius:6px;padding:6px 10px;font:inherit;cursor:pointer}
+#panel button:hover{background:#3a3a3a}
+#panel button.pri{background:#ffb547;color:#111;border-color:#ffb547;font-weight:600}
+#panel .btns{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+#panel table{width:100%;border-collapse:collapse;font-size:12px}
+#panel td,#panel th{padding:3px 4px;border-bottom:1px solid #262626;text-align:left;vertical-align:middle}
+#panel th{color:#999;font-weight:500}
+#panel td input[type=number]{width:62px}
+#panel .note{color:var(--uimut);font-size:12px;margin:4px 0}
+#panel .ok{color:#5bd17a}#panel .err{color:#ff7a7a}
+#panel .x{position:absolute;top:10px;right:12px}
+#help{position:fixed;inset:0;background:rgba(0,0,0,.72);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);color:#eee;z-index:30;
+  display:none;align-items:center;justify-content:center;font:15px/1.6 -apple-system,sans-serif}
+#help>div{background:rgba(22,22,22,.94);border:1px solid #333;border-radius:14px;padding:24px 30px;max-width:720px;max-height:92vh;overflow:auto;
+  box-shadow:0 20px 60px rgba(0,0,0,.6)}
+#help h2{font-size:20px}#help .foot{color:#999;font-size:13px;margin:14px 0 0}
+#help.on{display:flex}
+#help table td{padding:3px 14px 3px 0;vertical-align:top}#help table td:first-child{white-space:nowrap}#help kbd{background:#333;border-radius:4px;padding:1px 7px;font:13px Menlo,monospace}
+body.display #panel .main-only{display:none}
+body.idle #stage,body.idle #stage *{cursor:none}
+#inactiveBox{position:fixed;inset:0;z-index:40;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.85);
+  color:#eee;font:17px/1.6 -apple-system,sans-serif}
+body.inactive #inactiveBox{display:flex}
+#inactiveBox>div{background:#161616;border:1px solid #333;border-radius:12px;padding:22px 28px;max-width:520px}
+#inactiveBox b{font-size:19px;color:var(--acc)}
+#inactiveBox button{margin-top:6px;background:#ffb547;color:#111;border:0;border-radius:7px;padding:9px 16px;font:600 15px -apple-system,sans-serif;cursor:pointer}
+#dispHint{position:fixed;inset:0;z-index:25;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.82);
+  color:#eee;font:17px/1.6 -apple-system,sans-serif;pointer-events:none}
+#dispHint.on{display:flex}
+#dispHint>div{background:#161616;border:1px solid #333;border-radius:12px;padding:22px 28px;max-width:640px}
+#dispHint b{font-size:20px;color:var(--acc)}
+#dispHint td{padding:3px 14px 3px 0}#dispHint kbd{background:#333;border-radius:4px;padding:1px 8px;font:14px Menlo,monospace}
+#dispHint .mut{color:#999;font-size:14px}
+</style>
+</head>
+<body>
+<div id="stage"><div id="text"></div><div id="readline"></div></div>
+<div id="hud">
+  <div id="prog" title="Progress through the talk"><i></i></div>
+  <span class="chip" id="hMode">AUTO</span>
+  <span id="hState">⏸</span>
+  <span id="hPass"></span>
+  <span id="hSpeed" class="mut"></span>
+  <span id="hVoice" class="mut"></span>
+  <span id="lvl" title="Microphone level (orange mark: threshold)"><i></i><b></b></span>
+  <span id="hHeard" class="grow mut"></span>
+  <span id="hRec" class="rec"></span>
+  <span id="hTime"></span>
+  <span class="mut">S settings · ? help</span>
+</div>
+<div id="toast"></div>
+<div id="drop"><div>Drop your script here<small>a plain-text .txt or .md file</small></div></div>
+<div id="inactiveBox"><div>
+  <b>This control window is on standby</b>
+  <p>Another teleprompter window was opened and now controls the text and the microphone.</p>
+  <button id="takeBack">Take control here</button>
+</div></div>
+<div id="dispHint"><div>
+  <b>Display window</b>
+  <p>Drag it onto the prompter screen, then:</p>
+  <table>
+  <tr><td><kbd>F</kbd></td><td>Full screen (hides the address bar)</td></tr>
+  <tr><td><kbd>Esc</kbd></td><td>Exit full screen</td></tr>
+  <tr><td><kbd>M</kbd></td><td>Mirror on / off (on by default here, for the prompter glass)</td></tr>
+  <tr><td><kbd>+</kbd> <kbd>−</kbd></td><td>Text size in this window</td></tr>
+  <tr><td><kbd>D</kbd></td><td>Close this window</td></tr>
+  </table>
+  <p class="mut">The other keys (Space, arrows, 1 2 3…) control the teleprompter just like in the control window.<br>Press any key to hide this help.</p>
+</div></div>
+<div id="help"><div>
+  <h2 style="margin-top:0">Shortcuts</h2>
+  <table>
+  <tr><td><kbd>Space</kbd></td><td>Pause / resume (during a pause: continue right away)</td></tr>
+  <tr><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></td><td>Manual / auto / voice mode</td></tr>
+  <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>Auto: faster / slower (whole talk). Manual and voice: one line</td></tr>
+  <tr><td><kbd>⇧</kbd>+<kbd>↑</kbd> <kbd>↓</kbd></td><td>Auto: speed of this passage only (saved)</td></tr>
+  <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>Previous / next passage (CLICK marks)</td></tr>
+  <tr><td><kbd>PgUp</kbd> <kbd>PgDn</kbd></td><td>Pedal: one line (or one passage, see settings)</td></tr>
+  <tr><td>Click a word</td><td>Resume from that word</td></tr>
+  <tr><td>Wheel / trackpad</td><td>Adjust the position</td></tr>
+  <tr><td><kbd>Home</kbd></td><td>Back to the start</td></tr>
+  <tr><td><kbd>R</kbd></td><td>Start / end a rehearsal (measures your rhythm)</td></tr>
+  <tr><td><kbd>T</kbd></td><td>Reset the timer</td></tr>
+  <tr><td><kbd>M</kbd> / <kbd>⇧M</kbd></td><td>Horizontal / vertical mirror</td></tr>
+  <tr><td><kbd>+</kbd> <kbd>−</kbd></td><td>Text size</td></tr>
+  <tr><td><kbd>F</kbd></td><td>Full screen</td></tr>
+  <tr><td><kbd>D</kbd></td><td>Open / close the display window (put it on the prompter screen)</td></tr>
+  <tr><td><kbd>H</kbd></td><td>Hide / show the bottom bar</td></tr>
+  <tr><td><kbd>S</kbd> or <kbd>Esc</kbd></td><td>Settings</td></tr>
+  </table>
+  <p class="foot">Load your talk: drop a <code>.txt</code> file on this window, or use Settings → Script. Press any key to close.</p>
+</div></div>
+
+<aside id="panel"></aside>
+
+<script id="default-script" type="text/plain"># Your talk goes here. Replace this whole file with your own text (plain text, UTF-8).
+# Lines starting with # are ignored.
+# ">>> CLICK n · label" marks a slide change: press the clicker here, the deck goes to slide n.
+# Lines in [brackets] are stage directions. They are not spoken. Auto mode waits on [VIDEO …] (7 s),
+# [PAUSE 3 s] or [PAUSE 3–4 s] (the given time), [PAUSE] (1.5 s) and [PERFORM …] (4 s).
+
+Hello everyone, and thank you for being here.
+This is a sample text for the local teleprompter. Replace it with your own talk.
+
+>>> CLICK 2 · First slide
+
+The text follows your voice. When you stop talking, it stops too.
+If you skip a sentence, it catches up as soon as it hears the next one.
+
+>>> CLICK 3 · Video
+
+[VIDEO — the video plays]
+[PAUSE 3 s]
+In auto mode, it scrolls at your own speed, and it waits at every pause.
+
+>>> CLICK 4 · Closing
+
+Press R before a rehearsal, and R again at the end. The teleprompter learns your rhythm, passage by passage.
+Thank you.
+
+>>> CLICK 5 · Black
+</script>
+<script>
+'use strict';
+/* =====================================================================
+   Local teleprompter
+   Modes: manual, auto (speed per passage + pauses), voice (follows your speech).
+   Voice: local Whisper via server.py (MLX), or the browser's speech recognition.
+   https://github.com/Timmor77/local-teleprompter · MIT License
+   ===================================================================== */
+const VERSION = '1.0.0';
+const VIEW = new URLSearchParams(location.search).get('view') === 'display' ? 'display' : 'main';
+const HAS_SERVER = location.protocol.startsWith('http');
+const $ = s => document.querySelector(s);
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const textEl = $('#text'), stageEl = $('#stage');
+if (VIEW === 'display') document.body.classList.add('display');
+
+/* ---------------------------------------------------------- settings */
+const DEFAULTS = {
+  fontSize: 75, lineHeight: 1.38, width: 84, readLine: 30, align: 'left', font: 'sans', weight: 500, theme: 'black',
+  // [bracketed] cues hidden by default: unreadable from a distance; the useful info is in the CLICK marks
+  // (they stay in the script and still drive the pauses of auto mode)
+  mirrorH: false, mirrorV: false, dimSaid: true, dimLevel: 0.3, showCues: false, sentenceLines: true, showHud: true, showRead: true,
+  smooth: 0.35,
+  mode: 'auto',
+  wpm: 190, factor: 1, punctStop: 0.3, punctComma: 0.12, clickHold: 0.8,
+  wpmByPassage: {}, holds: {},
+  engine: 'whisper', deviceId: '', vad: 0.010, window: 5, minScore: 2.0, anticipate: true, lagComp: 0.5,
+  // heard variants → script word, one per line ("heard = script")
+  aliases: '',
+  // proper names sent to Whisper as context (see sendPrompt)
+  glossary: '',
+  contAhead: 6,
+  pageKeys: 'line', recordAudio: true,
+};
+const THEMES = {
+  black:  { bg: '#000',    fg: '#f3efe6', cue: '#6ea6ff', click: '#ffb547' },
+  yellow: { bg: '#000',    fg: '#ffe27a', cue: '#7fb2ff', click: '#ff8a5c' },
+  white:  { bg: '#fbfaf7', fg: '#111',    cue: '#2a62c9', click: '#c25e00' },
+};
+const CHOICES = { theme: Object.keys(THEMES), align: ['left', 'center'], font: ['sans', 'serif'], mode: ['manual', 'auto', 'voice'],
+  engine: ['whisper', 'browser'], pageKeys: ['line', 'passage'] };
+const SKEY = 'teleprompter.settings.' + VIEW, SCRIPT_KEY = 'teleprompter.script', REH_KEY = 'teleprompter.rehearsals';
+const loadJSON = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
+const saveJSON = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+// Settings read from outside (localStorage, settings.json, an imported file) keep only known keys
+// with the right type: a bad file must not break the page or slip HTML into the settings panel.
+const isNum = v => typeof v === 'number' && Number.isFinite(v);
+const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+const numMap = o => Object.fromEntries(isObj(o) ? Object.entries(o).filter(([, v]) => isNum(v)) : []);
+const isRhythm = P => isObj(P) && Array.isArray(P.s) && Array.isArray(P.e) && P.s.length === P.e.length && P.s.length > 0 && P.s.every(isNum) && P.e.every(isNum);
+function sanitize(o) {
+  const out = {};
+  if (!isObj(o)) return out;
+  for (const [k, d] of Object.entries(DEFAULTS)) {
+    if (!(k in o)) continue;
+    const v = o[k];
+    if (isObj(d)) out[k] = numMap(v);
+    else if ((typeof d === 'number' ? isNum(v) : typeof v === typeof d) && (!CHOICES[k] || CHOICES[k].includes(v))) out[k] = v;
+  }
+  if (typeof o.useProfile === 'boolean') out.useProfile = o.useProfile;
+  if (typeof o.profileId === 'string') out.profileId = o.profileId;
+  if (isObj(o.passageScale)) out.passageScale = numMap(o.passageScale);
+  if (isNum(o._mirrorDefault)) out._mirrorDefault = o._mirrorDefault;
+  if (typeof o._hudOn === 'boolean') out._hudOn = o._hudOn;
+  const P = o.profile;
+  if (isObj(P) && Array.isArray(P.wordDur) && P.wordDur.every(isNum))
+    out.profile = { id: String(P.id ?? ''), label: String(P.label ?? ''), wordDur: P.wordDur.slice(),
+      src: isRhythm(P.src) ? { id: String(P.src.id ?? ''), label: String(P.src.label ?? ''), s: P.src.s.slice(), e: P.src.e.slice() } : null };
+  return out;
+}
+// deep copy: the speed and pause tables must never be shared with DEFAULTS
+const withDefaults = (o = {}) => Object.assign(JSON.parse(JSON.stringify(DEFAULTS)), sanitize(o));
+let S = withDefaults(loadJSON(SKEY));
+// The display window (D) is meant for the prompter glass: horizontal mirror by default.
+// M turns it off, and that choice is kept afterwards.
+if (VIEW === 'display' && !S._mirrorDefault) { S.mirrorH = true; S._mirrorDefault = 1; saveJSON(SKEY, S); }
+let inactive = false; // true if another control window has taken over (see claimControl)
+let saveT;
+function saveSettings() {
+  if (inactive) return; // a window on standby must not overwrite the active window's settings
+  saveJSON(SKEY, S);
+  clearTimeout(saveT);
+  if (HAS_SERVER && VIEW === 'main')
+    saveT = setTimeout(() => fetch('/api/settings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(S) }).catch(() => {}), 800);
+}
+
+function applyLook() {
+  const r = document.documentElement.style, th = THEMES[S.theme] || THEMES.black;
+  r.setProperty('--font', S.fontSize + 'px'); r.setProperty('--lh', S.lineHeight); r.setProperty('--width', S.width + '%');
+  r.setProperty('--read', S.readLine + '%'); r.setProperty('--weight', S.weight); r.setProperty('--dim', S.dimLevel);
+  r.setProperty('--bg', th.bg); r.setProperty('--fg', th.fg); r.setProperty('--cue', th.cue); r.setProperty('--click', th.click);
+  const b = document.body.classList;
+  b.toggle('center', S.align === 'center'); b.toggle('serif', S.font === 'serif'); b.toggle('nocues', !S.showCues);
+  b.toggle('nohud', !S.showHud || VIEW === 'display' && !S._hudOn); b.toggle('noread', !S.showRead);
+  stageEl.style.transform = `scale(${S.mirrorH ? -1 : 1},${S.mirrorV ? -1 : 1})`;
+  requestAnimationFrame(() => { measure(); });
+}
+
+/* ---------------------------------------------------------- text tools */
+const ONES = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ');
+const TENS = ',,twenty,thirty,forty,fifty,sixty,seventy,eighty,ninety'.split(',');
+function numWords(n) {
+  if (n < 20) return ONES[n];
+  if (n < 100) return TENS[Math.floor(n / 10)] + (n % 10 ? ' ' + ONES[n % 10] : '');
+  if (n < 1000) return ONES[Math.floor(n / 100)] + ' hundred' + (n % 100 ? ' ' + numWords(n % 100) : '');
+  if (n < 100000) return numWords(Math.floor(n / 1000)) + ' thousand' + (n % 1000 ? ' ' + numWords(n % 1000) : '');
+  return String(n);
+}
+let ALIASES = [];
+function compileAliases() {
+  ALIASES = [];
+  for (const line of (S.aliases || '').split('\n')) {
+    const p = line.split('=');
+    if (p.length !== 2 || !p[0].trim() || !p[1].trim()) continue;
+    const src = p[0].trim().toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '[\\s-]+');
+    ALIASES.push([new RegExp('(^|[^a-z0-9])' + src + '(?=$|[^a-z0-9])', 'g'), '$1' + p[1].trim().toLowerCase()]);
+  }
+}
+// Contractions → long forms, on both sides (script and voice): "it's" = "it is", etc.
+const CONTRACTIONS = [
+  [/\b(it|that|here|there|what|who|he|she)'s\b/g, '$1 is'], [/\blet's\b/g, 'let us'],
+  [/\bcan't\b/g, 'can not'], [/\bwon't\b/g, 'will not'], [/\b(\w+)n't\b/g, '$1 not'],
+  [/\b(\w+)'re\b/g, '$1 are'], [/\b(\w+)'ve\b/g, '$1 have'], [/\b(\w+)'ll\b/g, '$1 will'], [/\bi'm\b/g, 'i am'],
+];
+function tokens(s) {
+  s = ' ' + s.toLowerCase().replace(/[’‘`]/g, "'").replace(/(\d),(?=\d{3}\b)/g, '$1') + ' '; // 3,000 → 3000
+  for (const [re, rep] of CONTRACTIONS) s = s.replace(re, rep);
+  for (const [re, rep] of ALIASES) s = s.replace(re, rep);
+  const out = [];
+  for (let t of s.split(/[^a-z0-9']+/)) {
+    t = t.replace(/'/g, '');
+    if (!t) continue;
+    if (/^\d+$/.test(t)) out.push(...numWords(+t).split(' ')); else out.push(t);
+  }
+  return out;
+}
+const STOP = new Set(('a an the and or but so to of in on at for with as by from it its is are was were be been am i you we they he she ' +
+  'them us our your my me this that these those there here do does did not no yes just how what why when who which can could will would ' +
+  'if then than too very even every each all some any more most much one about into out up down over again also only like let lets s t ' +
+  'dont doesnt didnt its thats im youre were theyre').split(' '));
+function lev(a, b) {
+  const m = a.length, n = b.length; let prev = new Array(n + 1), cur = new Array(n + 1);
+  for (let j = 0; j <= n; j++) prev[j] = j;
+  for (let i = 1; i <= m; i++) {
+    cur[0] = i;
+    for (let j = 1; j <= n; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    [prev, cur] = [cur, prev];
+  }
+  return prev[n];
+}
+const simCache = new Map();
+function sim(a, b) {
+  if (a === b) return 1;
+  const la = a.length, lb = b.length;
+  if (Math.min(la, lb) < 4 || Math.abs(la - lb) > 2) return 0;
+  const k = a + '|' + b; if (simCache.has(k)) return simCache.get(k);
+  const d = lev(a, b), mx = Math.max(la, lb);
+  const v = d <= 1 ? 0.85 : (d <= 2 && mx >= 7) ? 0.7 : (mx >= 6 && a.slice(0, 5) === b.slice(0, 5)) ? 0.6 : 0;
+  if (simCache.size > 20000) simCache.clear();
+  simCache.set(k, v); return v;
+}
+
+/* ---------------------------------------------------------- script → items */
+let SCRIPT = '';
+let ITEMS = [], WORDS = [], TOK = [], TOKFIRST = [], PASSAGES = [], YS = [], LINEPX = 80, AVGLEN = 4.5;
+
+function holdDefault(t) {
+  const u = t.toUpperCase();
+  if (/^APPLAUSE/.test(u)) return -1;
+  if (/^VIDEO/.test(u)) return 7;
+  if (/^PERFORM/.test(u)) return 4;
+  if (/^PUSH/.test(u)) return 2;
+  if (/^PAUSE/.test(u)) {
+    const m = u.match(/(\d+(?:[.,]\d+)?)\s*(?:[–-]\s*(\d+(?:[.,]\d+)?))?\s*S\b/);
+    if (m) { const a = parseFloat(m[1].replace(',', '.')), b = m[2] ? parseFloat(m[2].replace(',', '.')) : a; return (a + b) / 2; }
+    return /—/.test(u) ? 3 : 1.5;
+  }
+  return 0;
+}
+function parse(txt) {
+  const blocks = []; let para = null;
+  for (const raw of txt.replace(/\r/g, '').split('\n')) {
+    let l = raw.trim();
+    if (!l || /^-{3,}$/.test(l)) { para = null; continue; }
+    if (/^#/.test(l)) { para = null; continue; } // comment line
+    l = l.replace(/^\*\*(.*)\*\*$/, '$1');
+    let m = l.match(/^(?:>>>|▶)\s*CLICK\s*(?:→\s*)?(\d+)\s*[·:—-]?\s*(.*)$/i);
+    if (m) { blocks.push({ type: 'click', n: +m[1], label: m[2] }); para = null; continue; }
+    m = l.match(/^\*(.+)\*$/); if (m) l = '[' + m[1] + ']';
+    if (/^\[[^\]]*\]$/.test(l)) { blocks.push({ type: 'cue', text: l.slice(1, -1) }); para = null; continue; }
+    if (!para) { para = { type: 'para', lines: [] }; blocks.push(para); }
+    para.lines.push(l);
+  }
+  return blocks;
+}
+function build(txt, keepWord) {
+  SCRIPT = txt; compileAliases();
+  const blocks = parse(txt);
+  textEl.textContent = '';
+  ITEMS = []; WORDS = []; TOK = []; PASSAGES = [{ n: 1, label: 'Start', item: 0 }];
+  let passage = 0, clickOrd = 0, cueOrd = 0;
+  const addWord = (wd, parent) => {
+    const sp = document.createElement('span'); sp.className = 'w'; sp.textContent = wd;
+    const wi = WORDS.length; sp.dataset.w = wi;
+    parent.appendChild(sp); parent.appendChild(document.createTextNode(' '));
+    WORDS.push({ el: sp, text: wd, item: ITEMS.length, passage });
+    ITEMS.push({ type: 'word', el: sp, w: wi, passage });
+  };
+  for (const b of blocks) {
+    if (b.type === 'para') {
+      const p = document.createElement('p');
+      b.lines.forEach((line, li) => {
+        if (li > 0) p.appendChild(S.sentenceLines ? document.createElement('br') : document.createTextNode(' '));
+        for (const part of line.split(/(\[[^\]]*\])/)) {
+          if (!part.trim()) continue;
+          if (/^\[.*\]$/.test(part)) { const s = document.createElement('span'); s.className = 'cue inl'; s.textContent = part; p.appendChild(s); p.appendChild(document.createTextNode(' ')); continue; }
+          part.split(/\s+/).filter(Boolean).forEach(wd => addWord(wd, p));
+        }
+      });
+      textEl.appendChild(p);
+    } else if (b.type === 'click') {
+      passage++;
+      const d = document.createElement('div'); d.className = 'click';
+      d.innerHTML = '<span class="n"></span> <span class="lbl"></span>';
+      d.querySelector('.n').textContent = '▶ CLICK ' + b.n; d.querySelector('.lbl').textContent = b.label ? '· ' + b.label : '';
+      textEl.appendChild(d);
+      ITEMS.push({ type: 'click', el: d, passage, key: `click:${clickOrd++}:${b.n}`, text: `Click ${b.n}${b.label ? ' · ' + b.label : ''}`, def: S.clickHold });
+      PASSAGES.push({ n: b.n, label: b.label, item: ITEMS.length - 1 });
+    } else {
+      const d = document.createElement('div'); d.className = 'cue'; d.textContent = '[' + b.text + ']';
+      textEl.appendChild(d);
+      ITEMS.push({ type: 'cue', el: d, passage, key: `cue:${cueOrd++}:${b.text.slice(0, 48)}`, text: b.text, def: holdDefault(b.text) });
+    }
+  }
+  TOKFIRST = [];
+  WORDS.forEach((w, i) => { TOKFIRST[i] = TOK.length; for (const t of tokens(w.text)) TOK.push({ t, w: i, stop: STOP.has(t) }); });
+  TOKFIRST[WORDS.length] = TOK.length;
+  computeProfileWpm();
+  const lens = WORDS.map(w => w.text.replace(/[^\p{L}\p{N}]/gu, '').length);
+  AVGLEN = lens.reduce((a, b) => a + b, 0) / Math.max(1, lens.length);
+  dimShown = -1;
+  measure();
+  if (keepWord != null && WORDS.length) jumpTo(WORDS[clamp(keepWord, 0, WORDS.length - 1)].item, true);
+  else jumpTo(startProg(), true);
+  if (typeof renderPanel === 'function') renderPanel();
+  // display window rebuilt (a setting changed here): ask again for the position and the dimmed text
+  if (VIEW === 'display' && typeof bc !== 'undefined' && bc) bc.postMessage({ t: 'hello' });
+}
+
+/* ---------------------------------------------------------- layout */
+function measure() {
+  if (!ITEMS.length) { YS = []; return; }
+  LINEPX = parseFloat(getComputedStyle(textEl).fontSize) * S.lineHeight;
+  YS = new Array(ITEMS.length);
+  let i = 0;
+  while (i < ITEMS.length) {
+    const it = ITEMS[i];
+    if (it.type !== 'word') { YS[i] = it.el.offsetTop + it.el.offsetHeight / 2; i++; continue; }
+    const p = it.el.parentNode, top = it.el.offsetTop;
+    let j = i;
+    while (j + 1 < ITEMS.length && ITEMS[j + 1].type === 'word' && ITEMS[j + 1].el.parentNode === p && Math.abs(ITEMS[j + 1].el.offsetTop - top) < 3) j++;
+    const center = top + it.el.offsetHeight / 2;
+    let adv = LINEPX;
+    if (j + 1 < ITEMS.length && ITEMS[j + 1].type === 'word' && ITEMS[j + 1].el.parentNode === p) adv = ITEMS[j + 1].el.offsetTop - top;
+    const L = it.el.offsetLeft, last = ITEMS[j].el, span = Math.max(1, last.offsetLeft + last.offsetWidth - L);
+    for (let k = i; k <= j; k++) YS[k] = center + adv * (ITEMS[k].el.offsetLeft - L) / span;
+    i = j + 1;
+  }
+  for (let k = 1; k < YS.length; k++) if (YS[k] < YS[k - 1]) YS[k] = YS[k - 1];
+}
+function yOf(p) {
+  if (!YS.length) return 0;
+  p = clamp(p, 0, YS.length - 1);
+  const i = Math.floor(p), f = p - i;
+  return i + 1 < YS.length ? YS[i] + f * (YS[i + 1] - YS[i]) : YS[i];
+}
+function progOf(y) {
+  if (!YS.length) return 0;
+  if (y <= YS[0]) return 0;
+  if (y >= YS[YS.length - 1]) return YS.length - 1;
+  let lo = 0, hi = YS.length - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (YS[m] <= y) lo = m; else hi = m; }
+  const d = YS[hi] - YS[lo];
+  return lo + (d > 0 ? (y - YS[lo]) / d : 0);
+}
+function wordBefore(prog) { // last word whose item is before prog
+  let lo = 0, hi = WORDS.length - 1, r = -1;
+  while (lo <= hi) { const m = (lo + hi) >> 1; if (WORDS[m].item < prog) { r = m; lo = m + 1; } else hi = m - 1; }
+  return r;
+}
+const passageAt = p => ITEMS.length ? ITEMS[clamp(Math.floor(p + 1e-6), 0, ITEMS.length - 1)].passage : 0;
+const slideOf = p => p === 0 ? 1 : PASSAGES[p].n;
+
+/* ---------------------------------------------------------- state and timing */
+const st = { prog: 0, shown: 0, playing: false, holdLeft: 0, holdItem: -1, consumed: new Set(), paused: false,
+  voiceWord: -1, lastUpd: 0, level: 0, lastSpeech: 0, timer0: null, timerAcc: 0, lastHeard: '', lat: null, voiceOk: false, voiceMsg: '' };
+/* Detailed rhythm ("profile"): the actual duration of each word in a rehearsal, measured on the
+   audio. Auto mode then replays your pace and your breaths as they were; ⇧↑/⇧↓ speeds up or
+   slows down one passage (scale), ↑/↓ the whole talk. Without a profile: average speed per passage. */
+const hasProfile = () => !!(S.useProfile && S.profile && S.profile.wordDur && S.profile.wordDur.length === WORDS.length);
+const scaleOf = p => (S.passageScale && S.passageScale[p] > 0 ? S.passageScale[p] : 1);
+let PROFWPM = [];
+function computeProfileWpm() {
+  PROFWPM = [];
+  if (!hasProfile()) return;
+  const sum = [], n = [];
+  WORDS.forEach((w, i) => { sum[w.passage] = (sum[w.passage] || 0) + S.profile.wordDur[i]; n[w.passage] = (n[w.passage] || 0) + 1; });
+  for (let p = 0; p < PASSAGES.length; p++) PROFWPM[p] = n[p] ? 60 * n[p] / sum[p] : S.wpm;
+}
+const wpmFor = p => hasProfile() ? (PROFWPM[p] || S.wpm) * scaleOf(p) * S.factor
+  : ((S.wpmByPassage[p] > 0 ? S.wpmByPassage[p] : S.wpm) * S.factor);
+const holdOf = i => { const it = ITEMS[i]; const v = S.holds[it.key]; return v != null ? v : it.def; };
+function wordWeight(w) { return 0.6 + 0.4 * w.text.replace(/[^\p{L}\p{N}]/gu, '').length / AVGLEN; }
+function punctOf(w) { return /[.?!…]["”’)]*$/.test(w.text) ? S.punctStop : /[,;:—]["”’)]*$/.test(w.text) ? S.punctComma : 0; }
+function durItem(i) {
+  const it = ITEMS[i];
+  if (hasProfile()) {
+    const k = scaleOf(it.passage) * S.factor;
+    return it.type === 'word' ? S.profile.wordDur[it.w] / k : 0.25 / k;
+  }
+  const base = 60 / wpmFor(it.passage);
+  if (it.type === 'word') { const w = WORDS[it.w]; return base * wordWeight(w) + punctOf(w); }
+  return base * 1.2;
+}
+// Applies a profile {id, label, s:[start of each word], e:[end]}: word durations + pauses at the cues.
+function applyProfile(P, quiet) {
+  if (!isRhythm(P) || P.s.length !== WORDS.length) { if (!quiet) toast('Rhythm profile does not match this script'); return false; }
+  const N = WORDS.length, wordDur = new Array(N), holds = {};
+  for (let w = 0; w < N; w++) {
+    const a = WORDS[w], len = Math.max(0.08, P.e[w] - P.s[w]);
+    if (w === N - 1) { wordDur[w] = len + 0.3; break; }
+    const b = WORDS[w + 1], gap = P.s[w + 1] - P.s[w];
+    if (b.item - a.item <= 1) { wordDur[w] = Math.max(0.08, gap); continue; }
+    // cues (click, video, pause…) between the two words: the speech, then the silence as a pause
+    const tail = Math.min(0.3, Math.max(0, P.s[w + 1] - P.e[w]));
+    wordDur[w] = len + tail;
+    const between = []; for (let k = a.item + 1; k < b.item; k++) between.push(k);
+    const silence = Math.max(0, gap - wordDur[w] - 0.25 * between.length);
+    const defs = between.map(k => Math.max(0, ITEMS[k].def)), sum = defs.reduce((x, y) => x + y, 0);
+    between.forEach((k, j) => {
+      if (ITEMS[k].def < 0) return; // [APPLAUSE]: always wait for Space
+      holds[ITEMS[k].key] = Math.round(10 * (sum > 0 ? silence * defs[j] / sum : (j === 0 ? silence : 0))) / 10;
+    });
+  }
+  S.profile = { id: P.id, label: P.label || P.id, wordDur, src: { id: P.id, label: P.label, s: P.s, e: P.e } };
+  S.profileId = P.id; S.useProfile = true; S.passageScale = {}; S.factor = 1;
+  Object.assign(S.holds, holds);
+  computeProfileWpm(); saveSettings();
+  if (!quiet) toast('Rhythm applied: ' + (P.label || P.id));
+  return true;
+}
+function estimate(from = 0) {
+  let t = 0;
+  // up to the last item, where auto mode stops (as tickAuto does)
+  for (let i = Math.floor(from); i < ITEMS.length - 1; i++) { t += durItem(i); if (ITEMS[i].type !== 'word' && !(i < from + 0.5 && st.consumed.has(i))) { const h = holdOf(i); if (h > 0) t += h; } }
+  return t;
+}
+
+// start position: the first spoken sentence on the reading line (the cues above stay visible)
+function startProg() { return WORDS.length ? Math.max(0, WORDS[0].item - 0.001) : 0; }
+let lastTy = null;
+function jumpTo(p, silent) {
+  const oldW = wordBefore(st.prog + 1e-6);
+  st.prog = clamp(p, 0, Math.max(0, ITEMS.length - 1));
+  if (silent) st.shown = st.prog;
+  for (const i of [...st.consumed]) if (i >= Math.floor(st.prog)) st.consumed.delete(i);
+  st.holdLeft = 0; st.holdItem = -1;
+  // at the start nothing is said yet (startProg() is 0 when the script begins with a word)
+  st.voiceWord = st.prog <= startProg() + 1e-9 ? -1 : wordBefore(st.prog + 1e-6);
+  if (R.active && st.voiceWord !== oldW) R.skip = true; // a real jump is not reading (see step)
+  A.pos = TOKFIRST[st.voiceWord + 1] ?? 0;
+  sendPrompt(true);
+}
+function nudgeLines(n) {
+  const p = progOf(yOf(st.prog) + n * LINEPX);
+  jumpTo(p);
+}
+function gotoPassage(dir) {
+  const p = passageAt(st.prog);
+  if (dir > 0) { if (p + 1 < PASSAGES.length) jumpTo(PASSAGES[p + 1].item); }
+  else {
+    const start = PASSAGES[p].item;
+    if (st.prog - start > 1.5 || p === 0) jumpTo(start); else jumpTo(PASSAGES[p - 1].item);
+  }
+}
+function timerNow() { return st.timerAcc + (st.timer0 != null ? (performance.now() - st.timer0) / 1000 : 0); }
+function timerRun(on) { if (on && st.timer0 == null) st.timer0 = performance.now(); if (!on && st.timer0 != null) { st.timerAcc = timerNow(); st.timer0 = null; } }
+
+function tickAuto(dt) {
+  if (!st.playing || !ITEMS.length) return;
+  let rem = dt;
+  while (rem > 0) {
+    if (st.holdLeft > 0) {
+      if (!isFinite(st.holdLeft)) return;
+      const h = Math.min(st.holdLeft, rem); st.holdLeft -= h; rem -= h;
+      continue;
+    }
+    const i = Math.floor(st.prog);
+    if (i >= ITEMS.length - 1) { st.prog = ITEMS.length - 1; st.playing = false; return; }
+    const d = durItem(i), f = st.prog - i;
+    if (ITEMS[i].type !== 'word' && !st.consumed.has(i) && f < 0.5 && f + rem / d >= 0.5) {
+      rem -= (0.5 - f) * d; st.prog = i + 0.5; st.consumed.add(i);
+      const h = holdOf(i);
+      if (h !== 0) { st.holdLeft = h < 0 ? Infinity : h; st.holdItem = i; }
+      continue;
+    }
+    if (f + rem / d < 1) { st.prog += rem / d; rem = 0; }
+    else { rem -= (1 - f) * d; st.prog = i + 1; }
+  }
+}
+function tickVoice(dt, now) {
+  if (!S.anticipate || st.paused || S.engine !== 'whisper') return;
+  const speaking = now - st.lastSpeech < 350;
+  if (!speaking || now - st.lastUpd > 1600 || st.voiceWord < 0) return;
+  const base = WORDS[st.voiceWord].item + 1;
+  let cap = base + 2.5;
+  for (let k = base; k < Math.min(ITEMS.length, base + 4); k++) if (ITEMS[k].type !== 'word') { cap = Math.min(cap, k); break; }
+  const rate = wpmFor(passageAt(st.prog)) / 60 * 0.75;
+  // only moves forward: never pulls the text back (e.g. after a manual move)
+  st.prog = Math.max(st.prog, Math.min(cap, Math.max(st.prog, base - 1) + dt * rate));
+}
+
+/* ---------------------------------------------------------- display */
+let dimShown = -1;
+function updateDim(d) {
+  if (!S.dimSaid) d = -1;
+  if (d > dimShown) for (let k = dimShown + 1; k <= d; k++) WORDS[k] && WORDS[k].el.classList.add('said');
+  else if (d < dimShown) for (let k = d + 1; k <= dimShown; k++) WORDS[k] && WORDS[k].el.classList.remove('said');
+  dimShown = d;
+}
+let stageH = window.innerHeight;
+function render() {
+  const readPx = stageH * S.readLine / 100;
+  // rounded to the physical pixel: sharp text, even while moving
+  const dpr = window.devicePixelRatio || 1, ty = Math.round((readPx - yOf(st.shown)) * dpr) / dpr;
+  if (ty !== lastTy) { textEl.style.transform = `translate3d(0,${ty}px,0)`; lastTy = ty; }
+}
+function currentDim() {
+  if (S.mode === 'voice') return st.voiceWord;
+  return wordBefore(st.shown - 0.35);
+}
+const fmt = s => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+// bottom bar: updated 10 times per second, only what changes
+const hudEls = {}, setText = (id, s) => { const e = hudEls[id] || (hudEls[id] = $('#' + id)); if (e.textContent !== s) e.textContent = s; };
+let hudLast = 0, estCache = { at: -1, v: 0, t: 0 };
+function remainingEstimate(now) {
+  const i = Math.floor(st.shown);
+  if (i !== estCache.at || now - estCache.t > 1000) estCache = { at: i, v: estimate(st.shown), t: now };
+  return estCache.v;
+}
+function hud(now) {
+  if (VIEW === 'display' || !S.showHud || inactive || now - hudLast < 100) return;
+  hudLast = now;
+  const m = S.mode;
+  setText('hMode', m === 'voice' ? 'VOICE' : m === 'auto' ? 'AUTO' : 'MANUAL'); hudEls.hMode.className = 'chip ' + m;
+  let state = '';
+  if (m === 'auto') state = st.holdLeft > 0 ? (isFinite(st.holdLeft) ? '⏳ ' + st.holdLeft.toFixed(1) + ' s' : '⏳ Space to continue') : st.playing ? '▶' : '⏸';
+  else if (m === 'voice') state = st.paused ? '⏸ voice paused' : '🎤';
+  setText('hState', state);
+  const p = passageAt(st.shown), last = PASSAGES[PASSAGES.length - 1].n;
+  setText('hPass', `Slide ${slideOf(p)}/${last}` + (p ? ' · ' + PASSAGES[p].label : ''));
+  setText('hSpeed', m === 'auto' ? `${Math.round(wpmFor(p))} wpm${S.factor !== 1 ? ' (×' + S.factor.toFixed(2) + ')' : ''}` : '');
+  const lv = hudEls.lvl || (hudEls.lvl = $('#lvl')), showLv = m === 'voice' && S.engine === 'whisper';
+  lv.style.display = showLv ? '' : 'none';
+  if (showLv) {
+    lv.querySelector('i').style.width = clamp(Math.sqrt(st.level / 0.15) * 100, 0, 100) + '%';
+    lv.querySelector('b').style.left = clamp(Math.sqrt(S.vad / 0.15) * 100, 0, 100) + '%';
+  }
+  setText('hVoice', m === 'voice' ? (st.serverMsg ? st.serverMsg : st.voiceOk ? (S.engine === 'whisper' ? 'Whisper' : 'Browser') + (st.lat != null ? ' · ' + st.lat.toFixed(2) + ' s' : '') : st.voiceMsg) : '');
+  setText('hHeard', m === 'voice' && st.lastHeard ? '“' + st.lastHeard.slice(-90) + '”' : '');
+  setText('hRec', R.active ? '● REHEARSAL ' + fmt((now - R.t0) / 1000) : '');
+  const pg = hudEls.prog || (hudEls.prog = $('#prog i')), pct = ITEMS.length > 1 ? clamp(st.shown / (ITEMS.length - 1), 0, 1) * 100 : 0;
+  if (Math.abs(parseFloat(pg.style.width || '0') - pct) > 0.05) pg.style.width = pct.toFixed(2) + '%';
+  const el = timerNow();
+  setText('hTime', fmt(el) + (m === 'auto' ? '  →  end ≈ ' + fmt(el + remainingEstimate(now)) : ''));
+}
+
+/* ---------------------------------------------------------- loop */
+// step() advances the teleprompter (control window). It is called on every frame, and also by a
+// background clock: if the control window is hidden or minimised, or the computer's screen goes to
+// sleep, the browser suspends frames, but the teleprompter must keep going.
+let lastStep = performance.now(), lastSent = '';
+function step(now) {
+  const dt = Math.min(0.5, (now - lastStep) / 1000); lastStep = now;
+  if (dt <= 0 || inactive) return;
+  if (S.mode === 'auto') tickAuto(dt);
+  if (S.mode === 'voice') tickVoice(dt, now);
+  const tau = S.mode === 'auto' && Math.abs(st.prog - st.shown) < 2 ? 0.06 : S.smooth;
+  st.shown += (st.prog - st.shown) * (1 - Math.exp(-dt / Math.max(0.01, tau)));
+  if (Math.abs(st.prog - st.shown) < 1e-4) st.shown = st.prog;
+  const d = currentDim();
+  if (R.active && d !== R.lastD) {
+    // a deliberate jump (arrow, click on a word, wheel, recovery after the voice got lost) is not
+    // reading: the skipped words get no time. But when the voice confirms several words at once
+    // (fast speech), they were really said: times are spread since the last advance.
+    const t = (now - R.t0) / 1000;
+    if (R.skip || d < R.lastD) R.skip = false;
+    else {
+      const n = d - R.lastD, t0 = R.lastT != null && n > 1 ? Math.max(R.lastT, t - 0.3 * n) : t;
+      for (let k = R.lastD + 1, j = 1; k <= d; k++, j++) if (R.reach[k] == null) R.reach[k] = t0 + (t - t0) * j / n;
+    }
+    R.lastD = d; R.lastT = t;
+  }
+  // the timer starts when the talk really starts: playback in auto, first recognised word in voice,
+  // first move in manual
+  const started = S.mode === 'auto' ? st.playing : S.mode === 'voice' ? st.voiceWord >= 0 : st.shown > startProg() + 0.5;
+  if (started) timerRun(true);
+  if (S.mode === 'auto' && !st.playing) timerRun(false);
+  updateDim(d);
+  if (bc) { const msg = st.shown.toFixed(3) + '|' + d; if (msg !== lastSent) { bc.postMessage({ t: 'pos', shown: st.shown, dim: d }); lastSent = msg; } }
+}
+let lastFrame = performance.now(), displayTarget = 0;
+function frame(now) {
+  const dt = Math.min(0.5, (now - lastFrame) / 1000); lastFrame = now;
+  if (VIEW === 'main') { step(now); hud(now); }
+  else {
+    // display window: its own smoothing (the two screens do not have the same refresh rate)
+    if (Math.abs(displayTarget - st.shown) > 6) st.shown = displayTarget;
+    else st.shown += (displayTarget - st.shown) * (1 - Math.exp(-dt / 0.07));
+  }
+  render();
+  requestAnimationFrame(frame);
+}
+if (VIEW === 'main') {
+  try {
+    const clock = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 25)'], { type: 'text/javascript' })));
+    clock.onmessage = () => { const now = performance.now(); if (now - lastStep > 60) step(now); };
+  } catch { setInterval(() => { const now = performance.now(); if (now - lastStep > 60) step(now); }, 25); }
+}
+// keep the screen on during the talk (both windows)
+let wakeLock = null;
+async function keepAwake() {
+  try { if (!wakeLock && document.visibilityState === 'visible' && navigator.wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } } catch {}
+}
+document.addEventListener('visibilitychange', keepAwake);
+document.addEventListener('pointerdown', keepAwake, { once: true });
+document.addEventListener('keydown', keepAwake, { once: true });
+
+/* ---------------------------------------------------------- toast */
+let toastT;
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 1400); }
+
+/* ---------------------------------------------------------- voice → text alignment */
+const A = { pos: 0 };
+// Local alignment (Smith-Waterman) of the end of what was heard (H) against the script,
+// between tokens lo and hi. The match must end on one of the last 3 heard words;
+// heard words after it count against it (they are not explained).
+function bestEnd(H, lo, hi) {
+  const n = H.length, m = hi - lo;
+  if (m <= 0) return null;
+  const trail = new Float32Array(n + 1); // penalty for the words heard after position i
+  for (let i = n - 1; i >= 0; i--) trail[i] = trail[i + 1] + (STOP.has(H[i]) || H[i].length <= 2 ? 0.25 : 0.6);
+  let prev = new Float32Array(m + 1), cur = new Float32Array(m + 1), best = null;
+  for (let i = 1; i <= n; i++) {
+    cur[0] = 0;
+    const h = H[i - 1], hs = STOP.has(h);
+    for (let j = 1; j <= m; j++) {
+      const T = TOK[lo + j - 1], s = sim(h, T.t);
+      const w = (hs || T.stop) ? 0.35 : 1;
+      const diag = prev[j - 1] + (s > 0 ? w * s : -0.6);
+      const v = Math.max(0, diag, prev[j] - 0.45, cur[j - 1] - 0.45);
+      cur[j] = v;
+      if (s > 0 && i >= n - 2 && v > 0 && v === diag) {
+        const score = v - trail[i];
+        if (!best || score > best.score + 1e-6 || (Math.abs(score - best.score) <= 1e-6 && lo + j - 1 < best.abs))
+          best = { score, abs: lo + j - 1 };
+      }
+    }
+    [prev, cur] = [cur, prev];
+  }
+  return best;
+}
+function align(text) {
+  const H = tokens(text).slice(-10);
+  if (H.length < 2 || !TOK.length) return null;
+  // search the text not yet said (+ 2 words): words already said
+  // must not count as evidence for jumping further ahead
+  const fwd = bestEnd(H, Math.max(0, A.pos - 2), Math.min(TOK.length, A.pos + 70));
+  if (!fwd || fwd.abs < A.pos - 1) return null;
+  const ahead = fwd.abs - A.pos;
+  // the immediate continuation needs less evidence than a jump ahead
+  const need = ahead <= (S.contAhead ?? 3) ? Math.min(S.minScore, 1.0) : S.minScore + (ahead > 30 ? 1.5 : 0);
+  if (fwd.score - 0.01 * Math.max(0, ahead) < need) return null;
+  if (ahead > 3) {
+    // Whisper often repeats the sentence already said: if it fits the text already
+    // passed just as well, it is a repeated phrase, not a jump.
+    const back = bestEnd(H, Math.max(0, A.pos - 40), Math.min(TOK.length, A.pos + 1));
+    if (back && back.score >= fwd.score - 0.3) return null;
+  }
+  return fwd;
+}
+// Recovery: if nothing has been recognised for a while (lost place, skipped passage…),
+// search further ahead in the script, but with a much stricter threshold.
+function alignWide(text) {
+  const H = tokens(text).slice(-12);
+  if (H.length < 5 || !TOK.length) return null;
+  const fwd = bestEnd(H, A.pos, Math.min(TOK.length, A.pos + 500));
+  if (!fwd || fwd.score < Math.max(4, S.minScore + 2)) return null;
+  const back = bestEnd(H, Math.max(0, A.pos - 40), Math.min(TOK.length, A.pos + 1));
+  if (back && back.score >= fwd.score - 0.3) return null;
+  return fwd;
+}
+function onHyp(text, info = {}) {
+  if (VIEW !== 'main') return;
+  st.lastHeard = text; if (info.lat != null) st.lat = info.lat;
+  if (S.mode !== 'voice' || st.paused) return;
+  let r = align(text);
+  if (!r && performance.now() - st.lastUpd > 4000) { r = alignWide(text); if (r && R.active) R.skip = true; }
+  if (!r || r.abs < A.pos) return;
+  A.pos = r.abs + 1;
+  const w = TOK[r.abs].w;
+  if (w <= st.voiceWord) return;
+  st.voiceWord = w; st.lastUpd = performance.now();
+  const target = WORDS[w].item + 1;
+  if (target > st.prog || st.prog - target > 1.5) st.prog = Math.min(target, ITEMS.length - 1);
+  sendPrompt();
+}
+let lastPromptW = -99;
+function sendPrompt(force) {
+  if (!engine || !engine.prompt) return;
+  const w = Math.max(0, st.voiceWord);
+  if (!force && Math.abs(w - lastPromptW) < 4) return;
+  lastPromptW = w;
+  // Only proper names (the glossary setting). Also giving Whisper the script text already said made
+  // it hallucinate (invented sentences); in tests the median lag went from about 0.34 s (names only)
+  // to 0.51 s (with the script text), and the worst case roughly doubled.
+  engine.prompt((S.glossary || '').trim());
+}
+
+/* ---------------------------------------------------------- recognition engines */
+let engine = null;
+const WORKLET = `
+class Cap extends AudioWorkletProcessor {
+  constructor(o){ super(); this.ratio = sampleRate / 16000; this.buf = new Float32Array(1600); this.n = 0; this.acc = 0; this.cnt = 0; this.ph = 0; }
+  process(inputs){
+    const ch = inputs[0] && inputs[0][0]; if (!ch) return true;
+    for (let k = 0; k < ch.length; k++) {
+      this.acc += ch[k]; this.cnt++; this.ph += 1;
+      if (this.ph >= this.ratio) { this.ph -= this.ratio; this.buf[this.n++] = this.acc / this.cnt; this.acc = 0; this.cnt = 0;
+        if (this.n === 1600) { this.port.postMessage(this.buf.slice(0)); this.n = 0; } }
+    }
+    return true;
+  }
+}
+registerProcessor('cap', Cap);`;
+
+class WhisperEngine {
+  constructor() { this.ws = null; this.ctx = null; this.stream = null; this.src = null; this.active = false; }
+  async start(file) {
+    this.active = true;
+    st.voiceMsg = 'connecting…';
+    // after each await: if the voice was stopped in the meantime (mode change, mic change…),
+    // release right away what was just opened
+    const alive = () => { if (!this.active) { this.stop(); throw new Error('stopped'); } };
+    await this.connect(); alive();
+    try { this.ctx = new AudioContext({ sampleRate: 16000 }); } catch { this.ctx = new AudioContext(); }
+    await this.ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' }))); alive();
+    this.node = new AudioWorkletNode(this.ctx, 'cap');
+    this.node.port.onmessage = e => this.onPCM(e.data);
+    const mute = this.ctx.createGain(); mute.gain.value = 0; this.node.connect(mute).connect(this.ctx.destination);
+    if (file) {
+      this.fileTest = true;
+      const buf = await this.ctx.decodeAudioData(await file.arrayBuffer()); alive();
+      this.src = this.ctx.createBufferSource(); this.src.buffer = buf;
+      this.src.connect(this.node); this.src.connect(this.ctx.destination);
+      this.src.onended = () => toast('End of audio file');
+      this.src.start();
+      st.voiceMsg = 'file: ' + file.name;
+    } else {
+      this.stream = await navigator.mediaDevices.getUserMedia({ audio: {
+        // no channel constraint: otherwise Chrome opens the mic in mono for everyone,
+        // including the "original mic" track (Whisper only uses the first channel)
+        deviceId: S.deviceId ? { exact: S.deviceId } : undefined,
+        echoCancellation: false, noiseSuppression: true, autoGainControl: true } }); alive();
+      this.src = this.ctx.createMediaStreamSource(this.stream); this.src.connect(this.node);
+      listMics();
+    }
+    await this.ctx.resume(); alive();
+    st.voiceOk = true;
+  }
+  connect() {
+    return new Promise((res, rej) => {
+      if (!HAS_SERVER) { st.voiceMsg = 'no server: start server.py (or "Start Teleprompter.command")'; return rej(new Error(st.voiceMsg)); }
+      const ws = new WebSocket(`ws://${location.host}/asr`); ws.binaryType = 'arraybuffer'; this.ws = ws;
+      ws.onopen = () => { this.config(); sendPrompt(true); if (R.active && S.recordAudio) this.record(R.id); res(); };
+      ws.onerror = () => { st.voiceMsg = 'server unreachable'; st.voiceOk = false; rej(new Error('ws')); };
+      ws.onclose = () => { st.voiceOk = false; if (this.active) { st.voiceMsg = 'reconnecting…'; setTimeout(() => this.active && this.connect().catch(() => {}), 1500); } };
+      ws.onmessage = e => {
+        let m; try { m = JSON.parse(e.data); } catch { return; }
+        if (m.type === 'hyp') { st.serverMsg = ''; onHyp(m.text, m); }
+        if (m.type === 'status') { if (st.serverMsg !== m.text) toast(m.text); st.serverMsg = m.text; }
+        if (m.type === 'recording') toast('Audio saved: rehearsals/');
+      };
+    });
+  }
+  config() { this.send({ type: 'config', vad: S.vad, window: S.window }); }
+  prompt(text) { this.send({ type: 'prompt', text }); }
+  record(id) { this.send({ type: 'record', id }); }
+  send(o) { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(o)); }
+  onPCM(f32) {
+    let s = 0; for (let i = 0; i < f32.length; i++) s += f32[i] * f32[i];
+    const r = Math.sqrt(s / f32.length); st.level = st.level * 0.6 + r * 0.4;
+    if (r > S.vad) st.lastSpeech = performance.now();
+    if (this.ws && this.ws.readyState === 1) this.ws.send(f32.buffer);
+  }
+  stop() {
+    this.active = false; st.voiceOk = false; st.level = 0;
+    try { this.src && this.src.stop && this.src.stop(); } catch {}
+    this.stream && this.stream.getTracks().forEach(t => t.stop());
+    this.ctx && this.ctx.state !== 'closed' && this.ctx.close().catch(() => {});
+    this.ws && this.ws.close();
+    this.src = this.stream = this.ctx = null;
+  }
+}
+class BrowserEngine {
+  async start() {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { st.voiceMsg = 'browser speech recognition unavailable (use Chrome)'; throw new Error('SR'); }
+    this.active = true;
+    const r = this.r = new SR(); r.lang = 'en-US'; r.continuous = true; r.interimResults = true;
+    r.onresult = e => { let t = ''; for (let i = Math.max(0, e.results.length - 2); i < e.results.length; i++) t += ' ' + e.results[i][0].transcript; st.lastSpeech = performance.now(); onHyp(t.trim()); };
+    r.onerror = e => { st.voiceMsg = 'error: ' + e.error; };
+    r.onend = () => { if (this.active) setTimeout(() => { try { r.start(); } catch {} }, 150); };
+    r.start(); st.voiceOk = true;
+  }
+  stop() { this.active = false; st.voiceOk = false; try { this.r.stop(); } catch {} }
+}
+/* "Original mic" track of rehearsals: the microphone as is (no noise suppression, no automatic
+   gain control, no echo cancellation), at its native sample rate and with all its channels
+   (2 at most), written as 24-bit WAV by the server. Independent of speech recognition. */
+const RAW_WORKLET = `
+class Raw extends AudioWorkletProcessor {
+  constructor(o){ super(); this.ch = o.processorOptions.ch; this.size = Math.round(sampleRate / 10); this.buf = new Float32Array(this.size * this.ch); this.n = 0; }
+  process(inputs){
+    const inp = inputs[0]; if (!inp || !inp.length) return true;
+    const len = inp[0].length, ch = this.ch;
+    for (let i = 0; i < len; i++) {
+      for (let c = 0; c < ch; c++) this.buf[this.n * ch + c] = inp[Math.min(c, inp.length - 1)][i];
+      if (++this.n === this.size) { this.port.postMessage(this.buf.slice(0)); this.n = 0; }
+    }
+    return true;
+  }
+}
+registerProcessor('raw', Raw);`;
+let rawRec = null;
+class RawRecorder {
+  async start(id) {
+    this.active = true; this.id = id;
+    this.stream = await navigator.mediaDevices.getUserMedia({ audio: {
+      deviceId: S.deviceId ? { exact: S.deviceId } : undefined,
+      echoCancellation: false, noiseSuppression: false, autoGainControl: false,
+      channelCount: { ideal: 2 }, sampleRate: { ideal: 48000 }, sampleSize: { ideal: 24 } } });
+    if (!this.active) { this.stop(); return null; }
+    const track = this.stream.getAudioTracks()[0], set = track.getSettings();
+    this.ch = clamp(set.channelCount || 1, 1, 2);
+    try { this.ctx = new AudioContext({ sampleRate: set.sampleRate || 48000, latencyHint: 'playback' }); } catch { this.ctx = new AudioContext(); }
+    await this.ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([RAW_WORKLET], { type: 'application/javascript' })));
+    if (!this.active) { this.stop(); return null; }
+    this.node = new AudioWorkletNode(this.ctx, 'raw', { channelCount: this.ch, channelCountMode: 'explicit', processorOptions: { ch: this.ch } });
+    this.node.port.onmessage = e => { if (this.ws && this.ws.readyState === 1) this.ws.send(e.data.buffer); };
+    this.ctx.createMediaStreamSource(this.stream).connect(this.node);
+    const mute = this.ctx.createGain(); mute.gain.value = 0; this.node.connect(mute).connect(this.ctx.destination);
+    this.connect();
+    await this.ctx.resume();
+    return { label: track.label, sampleRate: this.ctx.sampleRate, channels: this.ch, bits: 24 };
+  }
+  connect() {
+    const ws = this.ws = new WebSocket(`ws://${location.host}/raw?id=${encodeURIComponent(this.id)}&sr=${this.ctx.sampleRate}&ch=${this.ch}`);
+    ws.binaryType = 'arraybuffer';
+    ws.onclose = () => { if (this.active) setTimeout(() => this.active && this.connect(), 1000); }; // continues in mic-original-2.wav
+  }
+  stop() {
+    this.active = false;
+    this.stream && this.stream.getTracks().forEach(t => t.stop());
+    this.ctx && this.ctx.state !== 'closed' && this.ctx.close().catch(() => {});
+    // let the last chunks go out before closing
+    const ws = this.ws; if (ws) setTimeout(() => ws.close(), 300);
+  }
+}
+
+let retryT = null;
+async function startEngine(file) {
+  stopEngine();
+  const eng = engine = S.engine === 'browser' && !file ? new BrowserEngine() : new WhisperEngine();
+  try { await eng.start(file); toast('Voice: ' + (eng instanceof WhisperEngine ? 'local Whisper' : 'browser')); }
+  catch (e) {
+    if (engine !== eng) return; // replaced in the meantime by another start: nothing to do
+    eng.stop(); engine = null; st.voiceOk = false;
+    if (!st.voiceMsg || st.voiceMsg === 'connecting…') st.voiceMsg = 'error: ' + (e.message || e);
+    toast(st.voiceMsg);
+    // automatic retry (server not ready yet, mic busy…), as long as we stay in voice mode
+    if (!file && HAS_SERVER && S.mode === 'voice') {
+      st.voiceMsg += ' · retrying in 3 s';
+      retryT = setTimeout(() => { retryT = null; if (S.mode === 'voice' && !engine && !inactive) startEngine(); }, 3000);
+    }
+  }
+}
+function stopEngine() { clearTimeout(retryT); retryT = null; if (engine) { engine.stop(); engine = null; } }
+async function listMics() {
+  const sel = document.querySelector('[data-k=deviceId]'); if (!sel || !navigator.mediaDevices) return;
+  const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput');
+  sel.innerHTML = '<option value="">Default microphone</option>' + devs.map(d => `<option value="${esc(d.deviceId)}">${esc(d.label || 'Microphone')}</option>`).join('');
+  sel.value = S.deviceId;
+}
+
+/* ---------------------------------------------------------- modes */
+function setMode(m) {
+  if (VIEW !== 'main') return;
+  const was = S.mode; S.mode = m; saveSettings();
+  if (m === 'voice') { st.playing = false; st.holdLeft = 0; st.paused = false; jumpTo(st.shown); startEngine(); }
+  else { stopEngine(); if (was === 'voice') st.voiceWord = -1; }
+  // switching to auto mid-talk (the voice lost track): scrolling resumes by itself;
+  // at the very start, it waits for Space
+  if (m === 'auto') { st.prog = st.shown; st.playing = was !== 'auto' && st.shown > startProg() + 1; }
+  if (m === 'manual') st.playing = false;
+  toast({ manual: 'Manual mode', auto: 'Auto mode' + (st.playing ? '' : ': press Space to start'), voice: 'Voice mode' }[m]);
+  renderPanel();
+}
+function togglePlay() {
+  if (S.mode === 'auto') {
+    if (st.holdLeft > 0) { st.holdLeft = 0; st.playing = true; return; }
+    st.playing = !st.playing; if (st.playing && st.prog >= ITEMS.length - 1) jumpTo(startProg());
+  } else if (S.mode === 'voice') { st.paused = !st.paused; if (!st.paused) jumpTo(st.prog); toast(st.paused ? 'Voice paused' : 'Voice resumed'); }
+  else { setMode('auto'); st.playing = true; }
+}
+
+/* ---------------------------------------------------------- rehearsals (learning your rhythm) */
+const R = { active: false, t0: 0, reach: [], lastD: -1, id: '', mode: '' };
+function stamp() { const d = new Date(), z = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`; }
+function toggleRehearsal() {
+  if (VIEW !== 'main') return;
+  if (!R.active) {
+    Object.assign(R, { active: true, t0: performance.now(), reach: new Array(WORDS.length).fill(null), lastD: currentDim(), id: stamp(), mode: S.mode, engine: S.engine, mic: null, lastT: null });
+    // the original mic, unprocessed, at maximum quality — in every mode
+    // (except during a test with an audio file: there is no real mic then)
+    const rawOn = HAS_SERVER && S.recordAudio && !(engine && engine.fileTest);
+    // Chrome shares the mic between tracks, and the first one opened sets the format:
+    // open the original track first (full quality), then reconnect the voice
+    // (less than a second of gap, at the very start of the rehearsal). The reconnected voice
+    // records whisper-16k.wav as soon as it connects.
+    const voiceOn = rawOn && S.mode === 'voice' && !!engine;
+    if (voiceOn) stopEngine();
+    else if (engine && engine.record && S.recordAudio) engine.record(R.id);
+    if (rawOn) {
+      rawRec = new RawRecorder();
+      rawRec.start(R.id).then(info => { if (info) { R.mic = info; toast(`Recording the mic: ${info.sampleRate / 1000} kHz, ${info.channels === 2 ? 'stereo' : 'mono'}, 24-bit`); } })
+        .catch(e => toast('Original mic not recorded: ' + (e.message || e)))
+        .finally(() => { if (voiceOn && S.mode === 'voice' && !engine && !inactive) startEngine(); });
+    }
+    st.timerAcc = 0; st.timer0 = null;
+    toast('Rehearsal started' + (S.mode === 'auto' ? ' (nothing to learn in auto mode: switch to voice or manual)' : ''));
+  } else {
+    R.active = false;
+    if (engine && engine.record) engine.record(null);
+    if (rawRec) { rawRec.stop(); rawRec = null; }
+    const rep = analyse(R.reach, R.mode === 'voice' ? S.lagComp : 0);
+    const entry = { id: R.id, mode: R.mode, engine: R.engine, mic: R.mic, total: (performance.now() - R.t0) / 1000, rep };
+    const all = (loadJSON(REH_KEY) || []).filter(x => x.id !== entry.id); all.unshift(entry); saveJSON(REH_KEY, all.slice(0, 12));
+    if (HAS_SERVER) fetch('/api/rehearsal', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...entry, reach: R.reach, script: SCRIPT, settings: S }) }).catch(() => {});
+    toast('Rehearsal finished: see settings (S)');
+    renderPanel(); openPanel(true);
+    document.getElementById('rehearsal')?.scrollIntoView();
+  }
+}
+function analyse(reach0, lag) {
+  const out = { passages: [], holds: {} };
+  const cueAfter = w => w + 1 < WORDS.length && WORDS[w + 1].item - WORDS[w].item > 1;
+  // The last word before a silence (video, pause) is sometimes recognised only when speech resumes:
+  // its time is then wrong, and the silence would be counted as reading. Move it back to just
+  // after the previous word, at the usual pace.
+  const reach = reach0.slice(), steps = [];
+  for (let w = 1; w < WORDS.length; w++)
+    if (!cueAfter(w - 1) && reach[w] != null && reach[w - 1] != null && reach[w] > reach[w - 1]) steps.push(reach[w] - reach[w - 1]);
+  steps.sort((a, b) => a - b);
+  const typical = steps.length ? Math.max(0.2, steps[Math.floor(steps.length / 2)]) : 60 / S.wpm;
+  for (let w = 1; w < WORDS.length; w++)
+    if (cueAfter(w) && !cueAfter(w - 1) && reach[w] != null && reach[w - 1] != null && reach[w] - reach[w - 1] > Math.max(1.5, 4 * typical))
+      reach[w] = reach[w - 1] + typical;
+  for (let p = 0; p < PASSAGES.length; p++) {
+    const ws = []; WORDS.forEach((w, i) => { if (w.passage === p) ws.push(i); });
+    if (!ws.length) continue;
+    if (ws.length < 3 || ws.some(i => reach[i] == null)) { out.passages.push({ p, ok: false, words: ws.length }); continue; }
+    let gapSum = 0, wsum = 0, punct = 0;
+    for (let k = 1; k < ws.length; k++) {
+      const a = ws[k - 1], b = ws[k];
+      if (WORDS[b].item - WORDS[a].item > 1) gapSum += reach[b] - reach[a];
+      else { wsum += wordWeight(WORDS[a]); punct += punctOf(WORDS[a]); }
+    }
+    const T = reach[ws[ws.length - 1]] - reach[ws[0]] - gapSum;
+    const raw = 60 * wsum / Math.max(0.5, T - punct);
+    // a speed outside any human reading range means a jump or an error: passage ignored
+    if (raw > 250 || raw < 75) { out.passages.push({ p, ok: false, words: ws.length }); continue; }
+    out.passages.push({ p, ok: true, words: ws.length, wpm: Math.round(raw), time: reach[ws[ws.length - 1]] - reach[ws[0]] });
+  }
+  // pauses: gap between two words separated by cues (click, video, pause…)
+  const wpmOf = p => { const x = out.passages.find(q => q.p === p); return x && x.ok ? x.wpm : wpmFor(p); };
+  for (let w = 1; w < WORDS.length; w++) {
+    const a = WORDS[w - 1], b = WORDS[w];
+    if (b.item - a.item <= 1 || reach[w] == null || reach[w - 1] == null) continue;
+    const between = []; for (let k = a.item + 1; k < b.item; k++) between.push(k);
+    const base = 60 / wpmOf(a.passage), expected = base * wordWeight(a) + punctOf(a) + between.length * base * 1.2;
+    const extra = Math.max(0, reach[w] - reach[w - 1] - expected - lag);
+    const defs = between.map(k => Math.max(0, ITEMS[k].def)), sum = defs.reduce((x, y) => x + y, 0);
+    between.forEach((k, j) => { if (ITEMS[k].def < 0) return; out.holds[ITEMS[k].key] = Math.round(10 * (sum > 0 ? extra * defs[j] / sum : (j === 0 ? extra : 0))) / 10; });
+  }
+  return out;
+}
+function applyRehearsal(idx, withHolds) {
+  const e = (loadJSON(REH_KEY) || [])[idx]; if (!e) return;
+  S.useProfile = false; // average speed per passage (the detailed rhythm stays available in the settings)
+  for (const x of e.rep.passages) if (x.ok) S.wpmByPassage[x.p] = x.wpm;
+  if (withHolds) Object.assign(S.holds, e.rep.holds);
+  saveSettings(); renderPanel(); toast('Rhythm applied to auto mode');
+}
+
+/* ---------------------------------------------------------- settings panel */
+function openPanel(on) {
+  const P = $('#panel'); P.classList.toggle('on', on ?? !P.classList.contains('on'));
+  if (P.classList.contains('on')) listMics();
+  else if (P.contains(document.activeElement)) document.activeElement.blur(); // the keyboard goes back to the teleprompter
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function rng(k, label, min, max, step, unit = '') { return `<div class="row"><label>${label}</label><input type="range" data-k="${k}" min="${min}" max="${max}" step="${step}" value="${S[k]}"><span class="val" data-v="${k}">${S[k]}${unit}</span></div>`; }
+function chk(k, label) { return `<div class="row"><label>${label}</label><input type="checkbox" data-k="${k}" ${S[k] ? 'checked' : ''}></div>`; }
+function sel(k, label, opts) { return `<div class="row"><label>${label}</label><select data-k="${k}">${opts.map(([v, t]) => `<option value="${v}" ${S[k] === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div>`; }
+function renderPanel() {
+  const P = $('#panel'); if (!P) return;
+  const total = estimate(0), main = VIEW === 'main';
+  let h = `<button class="x" data-act="close">✕</button><h1>Teleprompter <span class="note">v${VERSION}</span></h1><div class="note">${main ? 'Control window' : 'Display window (follows the control window)'} · <kbd>?</kbd> shortcuts</div>`;
+  if (main) h += `<h2>Mode</h2><div class="btns">
+    <button data-act="mode:manual" class="${S.mode === 'manual' ? 'pri' : ''}">1 · Manual</button>
+    <button data-act="mode:auto" class="${S.mode === 'auto' ? 'pri' : ''}">2 · Auto</button>
+    <button data-act="mode:voice" class="${S.mode === 'voice' ? 'pri' : ''}">3 · Voice</button>
+    <button data-act="display">Open the display window (D)</button></div>`;
+  h += `<h2>Display</h2>
+    ${rng('fontSize', 'Text size', 28, 160, 1, ' px')}
+    ${rng('lineHeight', 'Line spacing', 1.1, 2, 0.02)}
+    ${rng('width', 'Text width', 40, 100, 1, ' %')}
+    ${rng('readLine', 'Reading line', 10, 70, 1, ' %')}
+    ${sel('theme', 'Colours', [['black', 'White on black'], ['yellow', 'Yellow on black'], ['white', 'Black on white']])}
+    ${sel('font', 'Font', [['sans', 'Sans serif'], ['serif', 'Serif']])}
+    ${sel('align', 'Alignment', [['left', 'Left'], ['center', 'Centred']])}
+    ${rng('weight', 'Weight', 300, 800, 100)}
+    ${chk('mirrorH', 'Horizontal mirror (M)')}${chk('mirrorV', 'Vertical mirror (⇧M)')}
+    ${chk('showCues', 'Show [ ] cues')}${chk('showRead', 'Reading arrows')}
+    ${chk('dimSaid', 'Dim text already said')}${rng('dimLevel', 'Dimmed text level', 0.1, 0.8, 0.05)}
+    ${chk('sentenceLines', 'One sentence per line')}
+    ${rng('smooth', 'Scroll smoothing', 0.1, 1, 0.05, ' s')}`;
+  if (main) {
+    const prof = hasProfile();
+    h += `<h2>Auto: speed and pauses</h2>
+    ${S.profile ? `<div class="row"><label>Detailed rhythm</label><input type="checkbox" data-k="useProfile" ${S.useProfile ? 'checked' : ''}><span class="note">${esc(S.profile.label || '')}</span></div>
+    <div class="note">${prof ? 'Auto mode replays your pace <b>word by word</b> (breaths included), as measured on this rehearsal.' : 'Off: average speed per passage.'}</div>` : ''}
+    ${prof ? '' : rng('wpm', 'Base speed', 80, 240, 1, ' wpm') + rng('punctStop', 'Pause after a full stop', 0, 1, 0.05, ' s') + rng('punctComma', 'Pause after a comma', 0, 0.6, 0.02, ' s')}
+    <div class="note">Estimated talk length: <b id="estTotal">${fmt(total)}</b> (pauses included). ⇧↑/⇧↓ while scrolling changes the speed of the current passage.</div>
+    <table><tr><th>Slide</th><th>Passage</th><th>Words</th><th>Speed${prof ? ' (wpm)' : ''}</th></tr>
+    ${PASSAGES.map((P, p) => { const nw = WORDS.filter(w => w.passage === p).length;
+      const inp = prof ? `<input type="number" min="60" max="320" step="1" data-ws="${p}" value="${nw ? Math.round(wpmFor(p) / S.factor) : ''}"${nw ? '' : ' disabled'}>`
+        : `<input type="number" min="60" max="300" step="1" placeholder="${S.wpm}" data-wp="${p}" value="${S.wpmByPassage[p] ?? ''}">`;
+      return `<tr><td>${slideOf(p)}</td><td>${esc((P.label || 'Start').slice(0, 34))}</td><td>${nw}</td><td>${inp}</td></tr>`; }).join('')}
+    </table>
+    <div class="note">Pauses (seconds; −1 = wait for Space):</div>
+    <table>${ITEMS.map((it, i) => it.type === 'word' ? '' : `<tr><td>${esc(it.text.slice(0, 52))}</td><td><input type="number" step="0.1" min="-1" max="60" data-hold="${esc(it.key)}" value="${holdOf(i)}"></td></tr>`).join('')}</table>
+    <div class="btns"><button data-act="resetSpeeds">Reset speeds and pauses to defaults</button></div>`;
+    h += `<h2>Voice</h2>
+    ${sel('engine', 'Engine', [['whisper', 'Local Whisper (offline, recommended)'], ['browser', 'Browser (Chrome, needs Internet)']])}
+    <div class="row"><label>Microphone</label><select data-k="deviceId"><option value="">Default microphone</option></select></div>
+    ${rng('vad', 'Speech threshold', 0.002, 0.06, 0.001)}
+    <div class="note">Speak normally: the green bar at the bottom should pass the orange mark when you speak, not during silence.</div>
+    ${rng('minScore', 'Match strictness', 1, 4, 0.1)}
+    ${rng('window', 'Listening window', 3, 8, 0.5, ' s')}
+    ${chk('anticipate', 'Anticipate between updates')}
+    <div class="row"><label>Status</label><span>${st.voiceOk ? '<span class="ok">active</span>' : esc(st.voiceMsg || 'stopped')}</span></div>
+    <div class="row"><label>Proper names (Whisper hint)</label><input type="text" data-k="glossary" style="flex:1" placeholder="e.g. Acme, Dr Okafor, Kubernetes" value="${esc(S.glossary || '')}"></div>
+    <div class="note">Comma-separated names Whisper may not know, e.g. product or person names. Don't paste the script: giving Whisper the script text made it hallucinate in tests.</div>
+    <div class="note">Heard variants → script word (one per line, “heard = script”):</div>
+    <textarea data-k="aliases" placeholder="gee one = g1">${esc(S.aliases)}</textarea>
+    <div class="btns"><button data-act="testfile">Test with an audio file…</button><button data-act="restartVoice">Restart voice</button></div>`;
+    const reh = loadJSON(REH_KEY) || [];
+    h += `<h2 id="rehearsal">Rehearsals: learning your rhythm</h2>
+    <div class="note">Do a rehearsal in voice (or manual) mode: <b>R</b> at the start, <b>R</b> at the end. The teleprompter measures your speed on each passage and the length of each pause; you then apply them to auto mode, which will follow your rhythm. ${HAS_SERVER ? 'Each rehearsal saves, in <code>rehearsals/&lt;date_time&gt;/</code>: <b>mic-original.wav</b> (the mic as is, unprocessed, maximum quality, in every mode), in voice mode <b>whisper-16k.wav</b> (exactly what Whisper hears), and <b>journal.json</b> (word timings, script and settings).' : ''}</div>
+    <div class="btns"><button class="pri" data-act="rehearsal">${R.active ? '■ End the rehearsal' : '● Start a rehearsal'} (R)</button></div>
+    ${chk('recordAudio', 'Record audio (both tracks)')}
+    ${rng('lagComp', 'Voice lag compensation', 0, 1.5, 0.05, ' s')}
+    ${reh.map((e, i) => `<div style="margin:10px 0;padding:8px;background:#1c1c1c;border-radius:6px">
+      <b>${esc(e.id.replace('_', ' '))}</b> · ${e.mode === 'voice' ? 'voice' : e.mode === 'auto' ? 'auto' : 'manual'} · ${fmt(e.total)}
+      <table><tr><th>Slide</th><th>Words</th><th>Duration</th><th>Your speed</th></tr>
+      ${e.rep.passages.map(x => `<tr><td>${slideOf(x.p)}</td><td>${x.words}</td><td>${x.ok ? x.time.toFixed(1) + ' s' : '—'}</td><td>${x.ok ? x.wpm + ' wpm' : 'incomplete'}</td></tr>`).join('')}</table>
+      ${e.mode !== 'auto' ? `<div class="btns"><button data-act="apply:${i}:0">Apply speeds</button><button class="pri" data-act="apply:${i}:1">Apply speeds + pauses</button></div>` : ''}</div>`).join('')}`;
+    h += `<h2>Script</h2>
+    <div class="note">Default: <code>script.txt</code> next to <code>server.py</code>. <code>>>> CLICK n · …</code> lines = slide changes; <code>[…]</code> = cues, not spoken; lines starting with <code>#</code> are ignored.</div>
+    <textarea id="scriptBox" style="min-height:160px">${esc(SCRIPT)}</textarea>
+    <div class="btns"><button class="pri" data-act="applyScript">Apply this text</button><button data-act="loadScript">Load a .txt…</button><button data-act="resetScript">Default script</button></div>
+    <h2>Backup</h2><div class="btns"><button data-act="export">Export settings</button><button data-act="import">Import…</button><button data-act="resetAll">Reset everything</button></div>`;
+  }
+  P.innerHTML = h;
+  if (main) listMics();
+}
+function setK(k, v) {
+  S[k] = v; saveSettings();
+  if (['aliases', 'sentenceLines'].includes(k)) { build(SCRIPT, st.voiceWord); return; }
+  if (k === 'glossary') { sendPrompt(true); return; }
+  if (k === 'useProfile') { computeProfileWpm(); renderPanel(); }
+  if (['vad', 'window'].includes(k) && engine && engine.config) engine.config();
+  if (k === 'engine' || k === 'deviceId') { if (S.mode === 'voice') startEngine(); }
+  applyLook();
+}
+$('#panel').addEventListener('input', e => {
+  const t = e.target;
+  if (t.dataset.k && t.type === 'range') { const v = parseFloat(t.value); $(`[data-v="${t.dataset.k}"]`).textContent = v + ($(`[data-v="${t.dataset.k}"]`).textContent.match(/[^\d.]+$/) || [''])[0]; setK(t.dataset.k, v); }
+});
+$('#panel').addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset.k && t.type === 'checkbox') setK(t.dataset.k, t.checked);
+  else if (t.dataset.k && t.tagName === 'SELECT') setK(t.dataset.k, t.value);
+  else if (t.dataset.k === 'aliases') setK('aliases', t.value);
+  else if (t.dataset.k === 'glossary') setK('glossary', t.value);
+  else if (t.dataset.ws != null) { // speed of a passage with the detailed rhythm: scale of your rhythm
+    const p = +t.dataset.ws, v = parseFloat(t.value); S.passageScale = S.passageScale || {};
+    if (v > 0 && PROFWPM[p]) S.passageScale[p] = clamp(v / PROFWPM[p], 0.5, 2); else delete S.passageScale[p];
+    saveSettings(); updateEstimate();
+  }
+  else if (t.dataset.wp != null) { const v = parseFloat(t.value); if (v > 0) S.wpmByPassage[t.dataset.wp] = v; else delete S.wpmByPassage[t.dataset.wp]; saveSettings(); updateEstimate(); }
+  else if (t.dataset.hold != null) { const v = parseFloat(t.value); if (!isNaN(v)) S.holds[t.dataset.hold] = v; saveSettings(); updateEstimate(); }
+  // a checkbox, slider or list must not keep the keyboard: Space and the arrows
+  // must keep controlling the teleprompter
+  if (t.type === 'checkbox' || t.type === 'range' || t.tagName === 'SELECT') t.blur();
+});
+$('#panel').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.target.type === 'number' || e.target.type === 'text')) e.target.blur(); });
+function updateEstimate() { const el = $('#estTotal'); if (el) el.textContent = fmt(estimate(0)); }
+function pickFile(accept) { return new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.accept = accept; i.onchange = () => res(i.files[0]); i.click(); }); }
+$('#panel').addEventListener('click', async e => {
+  const a = e.target.closest('[data-act]'); if (!a) return;
+  a.blur();
+  const [act, x, y] = a.dataset.act.split(':');
+  if (act === 'close') openPanel(false);
+  if (act === 'mode') setMode(x);
+  if (act === 'display') openDisplay();
+  if (act === 'rehearsal') toggleRehearsal();
+  if (act === 'apply') applyRehearsal(+x, y === '1');
+  if (act === 'resetSpeeds') { S.wpmByPassage = {}; S.holds = {}; S.factor = 1; S.passageScale = {}; if (S.profile && S.profile.src) applyProfile(S.profile.src, true); saveSettings(); renderPanel(); }
+  if (act === 'restartVoice') { if (S.mode !== 'voice') setMode('voice'); else startEngine(); }
+  if (act === 'testfile') { const f = await pickFile('audio/*,video/*'); if (f) { S.mode = 'voice'; jumpTo(startProg(), true); st.paused = false; await startEngine(f); renderPanel(); } }
+  if (act === 'applyScript') { setScript($('#scriptBox').value, true); }
+  if (act === 'loadScript') { const f = await pickFile('.txt,.md,text/plain'); if (f) setScript(await f.text(), true); }
+  if (act === 'resetScript') { localStorage.removeItem(SCRIPT_KEY); setScript(await initialScript(), false); }
+  if (act === 'export') { const b = new Blob([JSON.stringify(S, null, 1)], { type: 'application/json' }); const l = document.createElement('a'); l.href = URL.createObjectURL(b); l.download = 'teleprompter-settings.json'; l.click(); }
+  if (act === 'import') {
+    const f = await pickFile('.json');
+    if (f) { try { const was = S.mode; S = withDefaults(JSON.parse(await f.text())); const m = S.mode; S.mode = was; saveSettings(); applyLook(); build(SCRIPT, st.voiceWord); setMode(m); } catch { toast('Invalid file'); } }
+  }
+  if (act === 'resetAll') { if (confirm('Reset all settings to their defaults?')) { const was = S.mode; S = withDefaults(); S.mode = was; saveSettings(); applyLook(); build(SCRIPT); setMode(DEFAULTS.mode); } }
+});
+function setScript(txt, custom) {
+  if (custom) saveJSON(SCRIPT_KEY, { text: txt });
+  build(txt);
+  if (bc) bc.postMessage({ t: 'script', text: txt });
+  toast('Script loaded');
+}
+// drag a .txt / .md file onto the control window to load it as the script
+if (VIEW === 'main') {
+  let dragDepth = 0;
+  const hasFile = e => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+  window.addEventListener('dragenter', e => { if (!hasFile(e)) return; e.preventDefault(); dragDepth++; $('#drop').classList.add('on'); });
+  window.addEventListener('dragover', e => { if (hasFile(e)) e.preventDefault(); });
+  window.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; $('#drop').classList.remove('on'); } });
+  window.addEventListener('drop', async e => {
+    if (!hasFile(e)) return;
+    e.preventDefault(); dragDepth = 0; $('#drop').classList.remove('on');
+    const f = e.dataTransfer.files[0];
+    if (!f) return;
+    if (!/\.(txt|md|text)$/i.test(f.name) && f.type && !f.type.startsWith('text/')) { toast('Not a text file'); return; }
+    setScript(await f.text(), true);
+    if ($('#panel').classList.contains('on')) renderPanel();
+  });
+}
+async function initialScript() {
+  const c = loadJSON(SCRIPT_KEY); if (c && c.text) return c.text;
+  if (HAS_SERVER) { try { const r = await fetch('/script.txt', { cache: 'no-store' }); if (r.ok) return await r.text(); } catch {} }
+  return $('#default-script').textContent;
+}
+
+/* ---------------------------------------------------------- display window (2nd screen) */
+const bc = 'BroadcastChannel' in window ? new BroadcastChannel('teleprompter') : null;
+// D (in either window) opens the display window, or closes it if it is open.
+let displayWin = null, displayAlive = false;
+function openDisplay() {
+  if (displayAlive || (displayWin && !displayWin.closed)) {
+    bc && bc.postMessage({ t: 'close' });
+    try { displayWin && displayWin.close(); } catch {}
+    displayWin = null; displayAlive = false;
+    toast('Display window closed');
+    return;
+  }
+  displayWin = window.open(location.pathname + '?view=display', 'teleprompter-display', 'popup,width=1280,height=760');
+  if (!displayWin) toast('Window blocked: allow pop-ups');
+  else toast('Drag the window onto the prompter screen, then press F');
+}
+function closeDisplaySelf() {
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  bc && bc.postMessage({ t: 'bye' });
+  window.close();
+  // a window opened by hand (not with D) cannot close itself
+  setTimeout(() => toast('Close this window with ⌘W'), 200);
+}
+if (bc) bc.onmessage = e => {
+  const m = e.data;
+  if (VIEW === 'display') {
+    if (m.t === 'pos') { displayTarget = m.shown; updateDim(m.dim); }
+    if (m.t === 'script' && m.text !== SCRIPT) build(m.text);
+    if (m.t === 'close') closeDisplaySelf();
+  } else {
+    if (m.t === 'claim' && m.id !== WIN_ID) { goInactive(); return; }
+    if (m.t === 'bye') { displayAlive = false; }
+    if (inactive) return; // a control window on standby controls nothing
+    if (m.t === 'hello') { displayAlive = true; bc.postMessage({ t: 'script', text: SCRIPT }); lastSent = ''; }
+    if (m.t === 'key') handleKey(m);
+  }
+};
+if (VIEW === 'display') window.addEventListener('pagehide', () => bc && bc.postMessage({ t: 'bye' }));
+
+// Only one active control window: the most recently opened one (or the one where you click
+// "Take control here") takes over; the others release the mic and stop saving anything.
+const WIN_ID = Math.random().toString(36).slice(2);
+function claimControl() {
+  inactive = false; document.body.classList.remove('inactive');
+  bc && bc.postMessage({ t: 'claim', id: WIN_ID });
+  lastSent = '';
+  if (S.mode === 'voice' && !engine) startEngine();
+}
+$('#takeBack').addEventListener('click', e => { e.target.blur(); claimControl(); toast('This window controls the teleprompter again'); });
+function goInactive() {
+  if (inactive) return;
+  inactive = true; stopEngine(); st.playing = false; timerRun(false);
+  if (rawRec) { rawRec.stop(); rawRec = null; }
+  document.body.classList.add('inactive');
+}
+
+/* ---------------------------------------------------------- keyboard, wheel, click */
+const DISPLAY_KEYS = new Set(['m', 'M', '+', '=', '-', 'f', 'F', 's', 'S', 'Escape', 'h', 'H', '?']);
+function handleKey(e) {
+  const k = e.key, main = VIEW === 'main';
+  // forwarded by the display window: a click on a word, or the wheel
+  if (k === 'goto') { if (WORDS[e.w]) gotoWord(e.w); return true; }
+  if (k === 'wheel') { if (isNum(e.items)) wheelBy(e.items); return true; }
+  if ($('#help').classList.contains('on')) { $('#help').classList.remove('on'); return true; }
+  if (!main) $('#dispHint').classList.remove('on');
+  if (!main && /^[dDqQ]$/.test(k)) { closeDisplaySelf(); return true; }
+  if (!main && !DISPLAY_KEYS.has(k)) { bc && bc.postMessage({ t: 'key', key: k, shiftKey: e.shiftKey }); return true; }
+  switch (k) {
+    case ' ': togglePlay(); break;
+    case '1': setMode('manual'); break;
+    case '2': setMode('auto'); break;
+    case '3': setMode('voice'); break;
+    case 'ArrowUp': case 'ArrowDown': {
+      const up = k === 'ArrowUp';
+      if (S.mode === 'auto') {
+        if (e.shiftKey && hasProfile()) {
+          const p = passageAt(st.prog); S.passageScale = S.passageScale || {};
+          S.passageScale[p] = clamp(scaleOf(p) * (up ? 1.05 : 1 / 1.05), 0.5, 2);
+          toast(`Slide ${slideOf(p)}: ${Math.round(wpmFor(p))} wpm (your rhythm ×${scaleOf(p).toFixed(2)})`);
+        }
+        else if (e.shiftKey) { const p = passageAt(st.prog), cur = S.wpmByPassage[p] || S.wpm; S.wpmByPassage[p] = Math.round(cur + (up ? 5 : -5)); toast(`Slide ${slideOf(p)}: ${S.wpmByPassage[p]} wpm`); }
+        else { S.factor = clamp(S.factor * (up ? 1.05 : 1 / 1.05), 0.4, 2.5); toast(`Speed ×${S.factor.toFixed(2)} (${Math.round(wpmFor(passageAt(st.prog)))} wpm)`); }
+        saveSettings();
+      } else nudgeLines(up ? -1 : 1);
+      break;
+    }
+    case 'ArrowLeft': gotoPassage(-1); break;
+    case 'ArrowRight': gotoPassage(1); break;
+    case 'PageUp': case 'PageDown': { const fw = k === 'PageDown'; if (S.pageKeys === 'passage') gotoPassage(fw ? 1 : -1); else nudgeLines(fw ? 1 : -1); break; }
+    case 'Home': jumpTo(startProg()); st.playing = false; break;
+    case 'r': case 'R': toggleRehearsal(); break;
+    case 't': case 'T': st.timerAcc = 0; st.timer0 = null; toast('Timer reset'); break;
+    case 'm': S.mirrorH = !S.mirrorH; saveSettings(); applyLook(); toast(S.mirrorH ? 'Horizontal mirror' : 'Mirror off'); break;
+    case 'M': S.mirrorV = !S.mirrorV; saveSettings(); applyLook(); toast(S.mirrorV ? 'Vertical mirror' : 'Vertical mirror off'); break;
+    case '+': case '=': S.fontSize = Math.min(200, S.fontSize + 4); saveSettings(); applyLook(); toast(S.fontSize + ' px'); break;
+    case '-': S.fontSize = Math.max(20, S.fontSize - 4); saveSettings(); applyLook(); toast(S.fontSize + ' px'); break;
+    case 'f': case 'F': if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); break;
+    case 'd': case 'D': if (main) openDisplay(); break;
+    case 'h': case 'H': if (VIEW === 'display') S._hudOn = !S._hudOn; else S.showHud = !S.showHud; saveSettings(); applyLook(); break;
+    case 's': case 'S': openPanel(); break;
+    case 'Escape': openPanel(false); break;
+    case '?': $('#help').classList.add('on'); break;
+    default: return false;
+  }
+  if (main && $('#panel').classList.contains('on')) renderPanelSoon();
+  return true;
+}
+let rpT; function renderPanelSoon() { clearTimeout(rpT); rpT = setTimeout(() => { if (!document.activeElement || !$('#panel').contains(document.activeElement)) renderPanel(); }, 300); }
+document.addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey || inactive) return;
+  // only fields where you type text keep the keyboard; sliders, checkboxes, lists and buttons
+  // let Space, the arrows and the pedal control the teleprompter
+  const tg = e.target, typing = tg && (tg.tagName === 'TEXTAREA' || (tg.tagName === 'INPUT' && /^(text|number|search)$/.test(tg.type)));
+  if (typing) { if (e.key === 'Escape') tg.blur(); return; }
+  if (tg && tg !== document.body && tg.blur) tg.blur();
+  if (handleKey(e)) e.preventDefault();
+});
+let wheelT = null;
+// wheel / trackpad: moves the text; the display window forwards it to the control window,
+// in words (independent of each window's text size)
+function wheelBy(items) {
+  if (R.active) R.skip = true;
+  st.prog = clamp(st.prog + items, 0, Math.max(0, ITEMS.length - 1)); st.shown = st.prog;
+  if (wheelT == null) st.holdLeft = 0;
+  clearTimeout(wheelT); wheelT = setTimeout(() => { wheelT = null; jumpTo(st.prog); }, 250);
+}
+stageEl.addEventListener('wheel', e => {
+  e.preventDefault();
+  const dy = (S.mirrorV ? -1 : 1) * e.deltaY * (e.deltaMode === 1 ? 30 : 1);
+  const items = progOf(yOf(st.shown) + dy) - st.shown;
+  if (VIEW === 'main') wheelBy(items); else bc && bc.postMessage({ t: 'key', key: 'wheel', items });
+}, { passive: false });
+// cursor hidden after 2 s without movement (on the stage only)
+let idleT;
+document.addEventListener('mousemove', () => {
+  document.body.classList.remove('idle'); clearTimeout(idleT);
+  idleT = setTimeout(() => document.body.classList.add('idle'), 2000);
+});
+textEl.addEventListener('click', e => {
+  const w = e.target.closest('.w'); if (!w) return;
+  if (VIEW !== 'main') { bc && bc.postMessage({ t: 'key', key: 'goto', w: +w.dataset.w }); return; }
+  gotoWord(+w.dataset.w);
+});
+function gotoWord(w) { jumpTo(Math.max(0, WORDS[w].item - 0.001)); toast('Resume at “' + WORDS[w].text + '”'); }
+window.addEventListener('resize', () => requestAnimationFrame(() => { stageH = stageEl.clientHeight; measure(); }));
+document.fonts && document.fonts.ready.then(() => measure());
+
+/* ---------------------------------------------------------- startup */
+(async function init() {
+  if (VIEW === 'main' && HAS_SERVER && !loadJSON(SKEY)) {
+    try { const r = await fetch('/api/settings'); const srv = await r.json(); if (srv && Object.keys(srv).length) S = withDefaults(srv); } catch {}
+  }
+  if (VIEW === 'display') S.mode = 'manual';
+  applyLook();
+  build(await initialScript());
+  if (VIEW === 'display' && bc) bc.postMessage({ t: 'hello' });
+  // display window help: only the very first time (afterwards: the ? key)
+  if (VIEW === 'display' && !loadJSON('teleprompter.seenDispHint')) {
+    saveJSON('teleprompter.seenDispHint', 1);
+    $('#dispHint').classList.add('on'); setTimeout(() => $('#dispHint').classList.remove('on'), 12000);
+  }
+  // detailed rhythm provided by the server (rhythm.json, measured on a rehearsal): applied once
+  if (VIEW === 'main' && HAS_SERVER) {
+    try { const r = await fetch('/api/rhythm', { cache: 'no-store' }); if (r.status === 200) { const P = await r.json(); if (P && P.id && P.id !== S.profileId) applyProfile(P); } } catch {}
+  }
+  if (VIEW === 'main') claimControl(); // also starts the voice if that was the current mode
+  if (VIEW === 'display') { stageH = stageEl.clientHeight; displayTarget = st.shown; }
+  if (VIEW === 'main') { renderPanel(); if (!loadJSON('teleprompter.seenHelp')) { $('#help').classList.add('on'); saveJSON('teleprompter.seenHelp', 1); } }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
