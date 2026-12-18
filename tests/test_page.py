@@ -289,6 +289,55 @@ def test_follows_reading(pages, srv):
     assert page.evaluate("st.prog") >= page.evaluate(f"WORDS[{N - 1}].item")
 
 
+def test_whisper_hallucinations_do_not_move_the_text(pages, srv):
+    """Whisper writes "Thank you." or caption credits on noise (found by the field tests: a beep
+    before the talk made the text jump to the "Thank you" of the first line)."""
+    script = "Good evening, everyone. Thank you for coming.\nLet us begin with a story.\nThank you."
+    page = voice_page(pages, srv, script)
+    noise = [
+        "Thank you.",
+        "Thank you.",
+        "Closed Captioning by Kris Brandhagen.com",
+        "Thanks for watching!",
+        "Subtitles by the Amara.org community",
+        "Thank you very much.",
+    ]
+    assert page.evaluate(FEED, noise)[-1] == -1
+    trace = page.evaluate(
+        FEED,
+        [
+            "Good evening, everyone.",
+            "everyone. Thank you for coming.",
+            "Thank you for coming. Let us begin",
+            "Let us begin with a story.",
+        ],
+    )
+    assert trace[-1] == 12
+    assert page.evaluate(FEED, ["Thank you."])[-1] == 14  # the real "Thank you." at the end is followed
+    page.evaluate("S.mode = 'voice'; jumpTo(startProg(), true)")
+    # credits mixed with real speech: the speech still counts
+    assert page.evaluate(FEED, ["Subtitles by the Amara.org community Good evening, everyone. Thank you"])[-1] == 4
+
+
+def test_repeated_phrase_does_not_jump_ahead(pages, srv):
+    """Whisper re-sends the sentence already said; when its last words also appear just ahead
+    ("the hard part. The hard part"), the text must wait (found by the field tests)."""
+    script = "She told me the light was never the hard part. The hard part was staying awake."
+    #          0    1   2  3    4    5   6     7   8    9     10  11   12   13  14      15
+    page = voice_page(pages, srv, script)
+    heard = [  # what Whisper sent, word for word, in the field test
+        "She told me the light was never",
+        "She told me the light was never the hard part.",
+        "She told me the light was never the hard part.",
+        "the light was never the hard part.",
+        "the light was never the hard part.",
+    ]
+    trace = page.evaluate(FEED, heard)
+    assert max(trace) == 9  # "part." — never the second "part" (12) before it is said
+    trace = page.evaluate(FEED, ["never the hard part. The hard part was", "The hard part was staying awake."])
+    assert trace == [13, 15]
+
+
 def test_follows_messy_transcripts(pages, srv):
     """Whisper's own spelling: other punctuation and case, digits, contractions spelled out."""
     script = "It's 1969 and we're about to land. Nobody knows if it'll work.\nWe can't fail now."
@@ -581,6 +630,120 @@ def test_sanitize(pages, srv):
     assert page.evaluate("sanitize(null)") == {}
     assert page.evaluate("sanitize([1])") == {}
     assert page.evaluate("withDefaults({}).holds !== DEFAULTS.holds")
+
+
+SANITIZE_FUZZ = """
+n => {
+  let seed = 12345; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const pick = a => a[Math.floor(rnd() * a.length)];
+  const junk = d => {
+    const k = Math.floor(rnd() * (d < 2 ? 9 : 6));
+    if (k === 0) return null;
+    if (k === 1) return rnd() < 0.5;
+    if (k === 2) return pick([NaN, Infinity, -Infinity, -0, 1e308, -5, 0.5, 9999]);
+    const strs = ['', 'center', 'browser', '<img src=x onerror="window.pwned=1">', 'é✓', 'x'.repeat(3000)];
+    if (k === 3 || k === 4) return pick(strs);
+    if (k === 5) return undefined;
+    if (k === 6) return Array.from({ length: Math.floor(rnd() * 4) }, () => junk(d + 1));
+    const o = {};
+    for (let i = 0; i < 4; i++) o[pick(['1', '2', 'id', 'wordDur', 'src', 'label', 's'])] = junk(d + 1);
+    return o;
+  };
+  const keys = [...Object.keys(DEFAULTS), 'profile', 'passageScale', '__proto__', 'constructor', 'bogus'];
+  const bad = [];
+  for (let i = 0; i < n; i++) {
+    const o = {}; for (const k of keys) if (rnd() < 0.5) o[k] = junk(0);
+    let out;
+    try { out = withDefaults(o); } catch (e) { bad.push('throws: ' + e); continue; }
+    for (const k of Object.keys(DEFAULTS)) {
+      const d = DEFAULTS[k], v = out[k];
+      if (typeof d === 'number' && !(typeof v === 'number' && isFinite(v))) bad.push(k + ' = ' + v);
+      else if (typeof d !== 'number' && d !== null && typeof v !== typeof d) bad.push(k + ': ' + typeof v);
+    }
+    if (Object.prototype.polluted) bad.push('prototype polluted');
+    if (i % 25 === 0) { S = out; applyLook(); renderPanel(); }
+  }
+  S = withDefaults(); applyLook(); renderPanel();
+  return { bad: bad.slice(0, 10), pwned: !!window.pwned, imgs: document.querySelectorAll('#panel img').length };
+}
+"""
+
+
+def test_settings_fuzz(pages, srv):
+    """Hundreds of random, hostile settings objects: always valid settings, no HTML injected."""
+    page = pages.open(srv.url)
+    page.keyboard.press("s")
+    out = page.evaluate(SANITIZE_FUZZ, 400)
+    page.wait_for_timeout(200)
+    assert out == {"bad": [], "pwned": False, "imgs": 0}
+
+
+RANDOM_HYPS = """
+([script, n]) => {
+  let seed = 99; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const words = script.split(/\\s+/), trace = [], errors = [];
+  const junkWords = ['banana', 'quantum', 'umbrella', 'zebra', 'telescope', 'marmalade', 'xylophone', 'saxophone'];
+  for (let i = 0; i < n; i++) {
+    const k = Math.floor(rnd() * 6); let h;
+    const many = (n, f) => Array.from({ length: n }, f);
+    if (k === 0) {
+      const a = Math.floor(rnd() * words.length);
+      h = words.slice(a, a + 1 + Math.floor(rnd() * 12)).join(' ');
+    } else if (k === 1) h = many(1 + Math.floor(rnd() * 10), () => junkWords[Math.floor(rnd() * 8)]).join(' ');
+    else if (k === 2) h = String.fromCharCode(...many(Math.floor(rnd() * 80), () => 32 + Math.floor(rnd() * 5000)));
+    else if (k === 3) h = '';
+    else if (k === 4) h = 'one two three 4,000 5 1999 hundred ' + 'la '.repeat(Math.floor(rnd() * 300));
+    else h = ['Thank you.', 'you', '...', 'Subtitles by the Amara.org community', '♪ music ♪'][Math.floor(rnd() * 5)];
+    try { onHyp(h); } catch (e) { errors.push(String(e)); }
+    trace.push(st.voiceWord);
+  }
+  return { trace, errors: errors.slice(0, 5) };
+}
+"""
+
+
+def test_random_hypotheses(pages, srv):
+    """Thousands of random transcripts (script fragments in any order, nonsense, symbols, empty, very
+    long): never an error, never a step backwards, and nonsense alone never moves the text."""
+    page = voice_page(pages, srv)
+    out = page.evaluate(RANDOM_HYPS, [SAMPLE, 3000])
+    assert out["errors"] == []
+    trace = out["trace"]
+    assert trace == sorted(trace)
+    page = voice_page(pages, srv)
+    nonsense = ["banana quantum umbrella zebra", "telescope marmalade xylophone", "♪ ♪ ♪", "la la la la la la la la"]
+    assert page.evaluate(FEED, nonsense * 20)[-1] == -1
+
+
+def test_long_talk(pages, srv):
+    """A 45-minute talk (6,000 words, 75 slides): loads fast, and voice tracking stays fast to the end."""
+    words = pseudo_words(6000, seed=11)
+    lines = []
+    for i in range(0, 6000, 12):
+        if i % 80 == 0 and i:
+            lines.append(f">>> CLICK {i // 80 + 1} · Part {i // 80 + 1}")
+        lines.append(" ".join(words[i : i + 12]) + ".")
+    script = "\n".join(lines)
+    page = voice_page(pages, srv)
+    ms = page.evaluate(
+        "t => { const t0 = performance.now(); setScript(t, false); return performance.now() - t0 }", script
+    )
+    assert page.evaluate("WORDS.length") == 6000
+    assert ms < 3000, f"loading took {ms:.0f} ms"
+    page.evaluate("S.mode = 'voice'; st.paused = false; jumpTo(startProg(), true); st.lastUpd = performance.now()")
+    out = page.evaluate(
+        """hyps => { const t0 = performance.now(); let worst = 0;
+            for (const h of hyps) {
+              const a = performance.now(); onHyp(h); worst = Math.max(worst, performance.now() - a);
+            }
+            return { last: st.voiceWord, avg: (performance.now() - t0) / hyps.length, worst }; }""",
+        windows(words),
+    )
+    assert out["last"] == 5999
+    assert out["avg"] < 5, out  # Whisper answers about 4 times a second: this is a tiny share of it
+    assert out["worst"] < 50, out
+    page.keyboard.press("2")
+    assert page.evaluate("estimate(0)") > 30 * 60  # auto mode sees a long talk too
 
 
 # ---------------------------------------------------------------- display window and control windows

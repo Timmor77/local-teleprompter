@@ -754,7 +754,7 @@ function bestEnd(H, lo, hi) {
       if (s > 0 && i >= n - 2 && v > 0 && v === diag) {
         const score = v - trail[i];
         if (!best || score > best.score + 1e-6 || (Math.abs(score - best.score) <= 1e-6 && lo + j - 1 < best.abs))
-          best = { score, abs: lo + j - 1 };
+          best = { score, abs: lo + j - 1, hi: i };
       }
     }
     [prev, cur] = [cur, prev];
@@ -777,6 +777,13 @@ function align(text) {
     // passed just as well, it is a repeated phrase, not a jump.
     const back = bestEnd(H, Math.max(0, A.pos - 40), Math.min(TOK.length, A.pos + 1));
     if (back && back.score >= fwd.score - 0.3) return null;
+  } else if (ahead >= 1) {
+    // A short step can be fooled too: after "…never the hard part." Whisper keeps sending that
+    // sentence, and its last words also match the next "The hard part" two words ahead (found by
+    // the field tests). If the text already said explains the whole hypothesis, up to its last
+    // word, clearly better than the step does, it is the same sentence again: wait.
+    const back = bestEnd(H, Math.max(0, A.pos - 40), A.pos);
+    if (back && back.hi === H.length && back.score > fwd.score + 0.5) return null;
   }
   return fwd;
 }
@@ -791,13 +798,21 @@ function alignWide(text) {
   if (back && back.score >= fwd.score - 0.3) return null;
   return fwd;
 }
+// Whisper "hears" these on noise, music, a cough or applause: a well-known quirk of the model.
+// Credits are dropped. A lone "Thank you" is only taken as the very next words of the script
+// (the end of a talk), never as a reason to jump ahead.
+const HALLU_CREDITS = /\b(?:(?:subtitles?|subtitled|captions?|captioning|captioned|transcription|transcribed|translated|translation)\s+by\b[^.!?\n]*[.!?]?|amara\.org|(?:thanks|thank you) for watching[.!?]?|please (?:like and )?subscribe[^.!?\n]*[.!?]?)/gi;
+const HALLU_ONLY = new Set(['thank you', 'thank you very much', 'thank you so much', 'thanks', 'thanks a lot']);
 function onHyp(text, info = {}) {
   if (VIEW !== 'main') return;
   st.lastHeard = text; if (info.lat != null) st.lat = info.lat;
   if (S.mode !== 'voice' || st.paused) return;
-  let r = align(text);
-  if (!r && performance.now() - st.lastUpd > 4000) { r = alignWide(text); if (r && R.active) R.skip = true; }
+  const clean = text.replace(HALLU_CREDITS, ' ');
+  const heard = tokens(clean), lone = HALLU_ONLY.has(heard.join(' '));
+  let r = align(clean);
+  if (!r && !lone && performance.now() - st.lastUpd > 4000) { r = alignWide(clean); if (r && R.active) R.skip = true; }
   if (!r || r.abs < A.pos) return;
+  if (lone && r.abs > A.pos + heard.length - 1) return;
   A.pos = r.abs + 1;
   const w = TOK[r.abs].w;
   if (w <= st.voiceWord) return;
